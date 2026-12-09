@@ -1,0 +1,40 @@
+suspended
+start	1	2
+true	3
+suspended
+got	10
+true	20
+got2	x	y
+true	done	99
+dead
+false	cannot resume dead coroutine
+1	2	3
+1:1 2:4 3:9 4:16 
+false	true
+true	false
+false	coroutines:21: oops
+dead	false	cannot resume dead coroutine
+false	table	7
+false	attempt to yield from outside a coroutine
+false	coroutines:28: in wrap
+false	cannot resume dead coroutine
+true	inside pcall
+true	false:coroutines:33: after resume
+true	end
+dead
+true	inner1
+suspended
+true	outer1
+true	inner done
+dead	running
+true
+abc	dead
+true	dead
+20
+thread	true	false
+1
+2	101
+false	bad argument #1 to 'coroutine.resume' (thread expected, got number)
+false	bad argument #1 to 'coroutine.create' (function expected, got number)
+printed	by co
+true

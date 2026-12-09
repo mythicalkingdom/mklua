@@ -1,0 +1,16 @@
+3	3.0	3	-4	-4	3.0	1	2	-2	0.5
+5.0	4.0	true	inf	-inf	true
+true	-9223372036854775808	inf
+1	7	6	-6	16	16	15	0	0
+15	12	1020	16	100.0	5
+true	integer	float	nil	true
+100000000000000	1e+14	123456789012345678
+0.3	0.33333333333333	33.333333333333	inf	-inf
+8	0.5	-4.0	true
+false	arith:10: attempt to divide by zero
+false	arith:11: attempt to perform 'n%0'
+false	arith:12: attempt to compare number with string
+false	arith:13: attempt to compare two table values
+false	arith:14: number has no integer representation
+3	nil	8	3
+3 2 1 1 2 

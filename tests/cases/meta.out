@@ -1,0 +1,25 @@
+V(3)	false	true	true	false	1	11	V(1)|V(2)	V(1)|s	V(-1)	1
+true	false
+foo!	1!
+10	nil
+hi	nil
+true	nil	locked
+false	cannot change a protected metatable
+a,b
+false	meta:31: attempt to perform arithmetic on a table value
+false	meta:32: attempt to get length of a number value
+false	meta:33: attempt to index a nil value (local 't')
+false	meta:34: attempt to call a nil value (global 'undefinedfn')
+false	meta:35: attempt to index a nil value (field 'a')
+false	meta:36: attempt to concatenate a table value
+false	meta:37: attempt to call a nil value (method 'nomethod')
+false	table	1
+false	msg
+false	nil
+custom
+false	handled: meta:42: E
+false	assertion failed!
+false	assert msg
+true	1	2
+1	one
+false	meta:48: read-only

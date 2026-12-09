@@ -1,0 +1,71 @@
+local co = coroutine.create(function(a, b)
+  print("start", a, b)
+  local c = coroutine.yield(a + b)
+  print("got", c)
+  local d, e = coroutine.yield(c * 2)
+  print("got2", d, e)
+  return "done", 99
+end)
+print(coroutine.status(co))
+print(coroutine.resume(co, 1, 2))
+print(coroutine.status(co))
+print(coroutine.resume(co, 10))
+print(coroutine.resume(co, "x", "y"))
+print(coroutine.status(co))
+print(coroutine.resume(co))
+local gen = coroutine.wrap(function() for i = 1, 3 do coroutine.yield(i) end end)
+print(gen(), gen(), gen())
+local function range(n) return coroutine.wrap(function() for i = 1, n do coroutine.yield(i, i * i) end end) end
+for i, sq in range(4) do io.write(i, ":", sq, " ") end print()
+print(coroutine.isyieldable(), select(2, coroutine.running()))
+local co2 = coroutine.create(function() print(coroutine.isyieldable(), select(2, coroutine.running())); error("oops") end)
+print(coroutine.resume(co2))
+print(coroutine.status(co2), coroutine.resume(co2))
+local co3 = coroutine.create(function() error({code = 7}) end)
+local ok, e = coroutine.resume(co3)
+print(ok, type(e), e.code)
+print(pcall(coroutine.yield, 1))
+local w = coroutine.wrap(function() error("in wrap") end)
+print(pcall(w))
+print(pcall(w))
+-- yield across pcall
+local co4 = coroutine.create(function()
+  local ok, v = pcall(function() local x = coroutine.yield("inside pcall"); error("after " .. x) end)
+  coroutine.yield(tostring(ok) .. ":" .. v)
+  return "end"
+end)
+print(coroutine.resume(co4))
+print(coroutine.resume(co4, "resume"))
+print(coroutine.resume(co4))
+print(coroutine.status(co4))
+-- nested
+local outer = coroutine.create(function()
+  local inner = coroutine.create(function() coroutine.yield("inner1"); return "inner done" end)
+  print(coroutine.resume(inner))
+  print(coroutine.status(inner))
+  coroutine.yield("outer1")
+  print(coroutine.resume(inner))
+  print(coroutine.status(inner), coroutine.status(coroutine.running()))
+end)
+print(coroutine.resume(outer))
+print(coroutine.resume(outer))
+-- producer / consumer
+local prod = coroutine.create(function() for _, v in ipairs({"a", "b", "c"}) do coroutine.yield(v) end return nil end)
+local out = {}
+while true do local ok, v = coroutine.resume(prod); if not v then break end out[#out + 1] = v end
+print(table.concat(out), coroutine.status(prod))
+-- close and abandoned coroutines
+local cl = coroutine.create(function() coroutine.yield() end)
+coroutine.resume(cl)
+print(coroutine.close(cl), coroutine.status(cl))
+local abandoned = {}
+for i = 1, 20 do local c = coroutine.wrap(function() coroutine.yield(i) end); abandoned[i] = c(); end
+print(#abandoned)
+print(type(co), tostring(co):match("^thread: ") ~= nil, (coroutine.resume(coroutine.running())))
+print(select("#", coroutine.resume(coroutine.create(function() return end))))
+local t = {}
+for i = 1, 100 do local c = coroutine.wrap(function(x) while true do x = coroutine.yield(x + 1) end end); t[i] = c(i) end
+print(t[1], t[100])
+print(pcall(coroutine.resume, 1))
+print(pcall(coroutine.create, 1))
+print(coroutine.resume(coroutine.create(print), "printed", "by co"))

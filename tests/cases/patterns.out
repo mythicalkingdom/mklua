@@ -1,0 +1,392 @@
+true,1,5 | true,hello | <hello> <world>,2 | 2	true
+true | true | hello world,0 | 0	true
+true,1,11,hello world | true,hello world | <hello world>,1 | 0	true
+true | true | hello world,0 | 0	true
+true,1,0 | true, | <>h<>e<>l<>l<>o<> <>w<>o<>r<>l<>d<>,12 | 12	true
+true,1,0 | true, | <>h<>e<>l<>l<>o<> <>w<>o<>r<>l<>d<>,12 | 12	true
+true | true | hello world,0 | 0	true
+true,1,1 | true,h | <h><e><l><l><o>< ><w><o><r><l><d>,11 | 11	true
+true,1,0 | true, | <>h<>e<>l<>l<>o<> <>w<>o<>r<>l<>d<>,12 | 12	true
+true | true | hello world,0 | 0	true
+true,1,11 | true,hello world | <hello world>,1 | 1	true
+true | true | hello world,0 | 0	true
+true | true | hello world,0 | 0	true
+true,1,5 | true,hello | <hello> <world>,2 | 2	true
+true | true | hello world,0 | 0	true
+true,1,0,1 | true,1 | <>h<>e<>l<>l<>o<> <>w<>o<>r<>l<>d<>,12 | 12	true
+true,3,4,l | true,l | he<ll>o world,1 | 1	true
+true,1,5 | true,hello | <hello> <world>,2 | 2	true
+true,1,1 | true,h | <h>ello world,1 | 0	true
+true,11,11 | true,d | hello worl<d>,1 | 1	true
+true | true | hello world,0 | 0	true
+true | true | hello world,0 | 0	true
+true,1,1 | true,h | <h><e><l><l><o>< ><w><o><r><l><d>,11 | 11	true
+true | true | hello world,0 | 0	true
+true,12,11 | true, | hello world<>,1 | 1	true
+true,1,3,h,e,l | true,h,e,l | <hel>lo <wor>ld,2 | 2	true
+true,6,6 | true,  | hello< >world,1 | 1	true
+true | true | hello world,0 | 0	true
+true | true | hello world,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true,1,0, | true, | <>,1 | 0	true
+true | true | ,0 | 0	true
+true,1,0 | true, | <>,1 | 1	true
+true,1,0 | true, | <>,1 | 1	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true,1,0 | true, | <>,1 | 1	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true,1,0,1 | true,1 | <>,1 | 1	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true,1,0 | true, | <>,1 | 1	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true | true | ,0 | 0	true
+true,1,3 | true,abc | <abc>123<def>,2 | 2	true
+true,4,6 | true,123 | abc<123>def,1 | 1	true
+true,1,9,abc123def | true,abc123def | <abc123def>,1 | 0	true
+true | true | abc123def,0 | 0	true
+true,1,1 | true,a | <a>b<>c<>1<>2<>3<>d<>e<>f<>,9 | 9	true
+true,1,0 | true, | <>a<>b<>c<>1<>2<>3<>d<>e<>f<>,10 | 10	true
+true,1,2 | true,ab | <ab>c123def,1 | 1	true
+true,1,1 | true,a | <a><b><c><1><2><3><d><e><f>,9 | 9	true
+true,1,0 | true, | <>a<>b<>c<>1<>2<>3<>d<>e<>f<>,10 | 10	true
+true,1,3 | true,abc | <abc>123def,1 | 1	true
+true,4,9 | true,123def | abc<123def>,1 | 1	true
+true,1,1 | true,a | <a><b><c>123def,3 | 3	true
+true | true | abc123def,0 | 0	true
+true,1,3 | true,abc | <abc>123<def>,2 | 2	true
+true | true | abc123def,0 | 0	true
+true,1,0,1 | true,1 | <>a<>b<>c<>1<>2<>3<>d<>e<>f<>,10 | 10	true
+true | true | abc123def,0 | 0	true
+true,1,9 | true,abc123def | <abc123def>,1 | 1	true
+true | true | abc123def,0 | 0	true
+true | true | abc123def,0 | 0	true
+true | true | abc123def,0 | 0	true
+true | true | abc123def,0 | 0	true
+true,1,1 | true,a | <a><b><c><1><2><3><d><e><f>,9 | 9	true
+true,1,1 | true,a | <a>bc123def,1 | 1	true
+true,10,9 | true, | abc123def<>,1 | 1	true
+true,1,3,a,b,c | true,a,b,c | <abc>123<def>,2 | 2	true
+true | true | abc123def,0 | 0	true
+true | true | abc123def,0 | 0	true
+true | true | abc123def,0 | 0	true
+true,3,3 | true,x |   <x>  ,1 | 1	true
+true | true |   x  ,0 | 0	true
+true,1,5,x | true,x | <  x  >,1 | 0	true
+true | true |   x  ,0 | 0	true
+true,1,0 | true, | <> <> <>x<> <> <>,6 | 6	true
+true,1,0 | true, | <> <> <>x<> <> <>,6 | 6	true
+true | true |   x  ,0 | 0	true
+true,1,1 | true,  | < >< ><x>< >< >,5 | 5	true
+true,1,0 | true, | <> <> <>x<> <> <>,6 | 6	true
+true | true |   x  ,0 | 0	true
+true,1,5 | true,  x   | <  x  >,1 | 1	true
+true | true |   x  ,0 | 0	true
+true | true |   x  ,0 | 0	true
+true,3,3 | true,x |   <x>  ,1 | 1	true
+true | true |   x  ,0 | 0	true
+true,1,0,1 | true,1 | <> <> <>x<> <> <>,6 | 6	true
+true,1,2,  | true,  | <  >x<  >,2 | 2	true
+true,3,3 | true,x |   <x>  ,1 | 1	true
+true | true |   x  ,0 | 0	true
+true | true |   x  ,0 | 0	true
+true | true |   x  ,0 | 0	true
+true | true |   x  ,0 | 0	true
+true,1,1 | true,  | < >< ><x>< >< >,5 | 5	true
+true | true |   x  ,0 | 0	true
+true,6,5 | true, |   x  <>,1 | 1	true
+true | true |   x  ,0 | 0	true
+true,1,2 | true,   | <  >x<  >,2 | 2	true
+true | true |   x  ,0 | 0	true
+true | true |   x  ,0 | 0	true
+true,1,1 | true,a | <a>,<b>;<c> <d>,4 | 4	true
+true | true | a,b;c d,0 | 0	true
+true,1,7,a,b;c d | true,a,b;c d | <a,b;c d>,1 | 0	true
+true | true | a,b;c d,0 | 0	true
+true,1,1 | true,a | <a>,<>b<>;<>c<> <>d<>,7 | 7	true
+true,1,0 | true, | <>a<>,<>b<>;<>c<> <>d<>,8 | 8	true
+true,3,3 | true,b | a,<b>;c d,1 | 1	true
+true,1,1 | true,a | <a><,><b><;><c>< ><d>,7 | 7	true
+true,1,0 | true, | <>a<>,<>b<>;<>c<> <>d<>,8 | 8	true
+true,1,1 | true,a | <a>,<b>;<c> d,3 | 3	true
+true,2,2 | true,, | a<,>b<;>c< d>,3 | 3	true
+true,1,1 | true,a | <a>,<b>;<c> d,3 | 3	true
+true | true | a,b;c d,0 | 0	true
+true,1,1 | true,a | <a>,<b>;<c> <d>,4 | 4	true
+true | true | a,b;c d,0 | 0	true
+true,1,0,1 | true,1 | <>a<>,<>b<>;<>c<> <>d<>,8 | 8	true
+true | true | a,b;c d,0 | 0	true
+true,1,1 | true,a | <a>,<b>;<c> <d>,4 | 4	true
+true | true | a,b;c d,0 | 0	true
+true,7,7 | true,d | a,b;c <d>,1 | 1	true
+true | true | a,b;c d,0 | 0	true
+true | true | a,b;c d,0 | 0	true
+true,1,1 | true,a | <a><,><b><;><c>< ><d>,7 | 7	true
+true,1,1 | true,a | <a>,b;c d,1 | 1	true
+true,8,7 | true, | a,b;c d<>,1 | 1	true
+true | true | a,b;c d,0 | 0	true
+true,6,6 | true,  | a,b;c< >d,1 | 1	true
+true | true | a,b;c d,0 | 0	true
+true | true | a,b;c d,0 | 0	true
+true,1,3 | true,The | <The> <Quick> <Brown>,3 | 3	true
+true | true | The Quick Brown,0 | 0	true
+true,1,15,The Quick Brown | true,The Quick Brown | <The Quick Brown>,1 | 0	true
+true | true | The Quick Brown,0 | 0	true
+true,1,0 | true, | <>T<>h<>e<> <>Q<>u<>i<>c<>k<> <>B<>r<>o<>w<>n<>,16 | 16	true
+true,1,0 | true, | <>T<>h<>e<> <>Q<>u<>i<>c<>k<> <>B<>r<>o<>w<>n<>,16 | 16	true
+true | true | The Quick Brown,0 | 0	true
+true,1,1 | true,T | <T><h><e>< ><Q><u><i><c><k>< ><B><r><o><w><n>,15 | 15	true
+true,1,0 | true, | <>T<>h<>e<> <>Q<>u<>i<>c<>k<> <>B<>r<>o<>w<>n<>,16 | 16	true
+true,8,8 | true,c | The Qui<c>k Brown,1 | 1	true
+true,1,7 | true,The Qui | <The Qui>c<k Brown>,2 | 2	true
+true,8,8 | true,c | The Qui<c>k Brown,1 | 1	true
+true | true | The Quick Brown,0 | 0	true
+true,1,3 | true,The | <The> <Quick> <Brown>,3 | 3	true
+true | true | The Quick Brown,0 | 0	true
+true,1,0,1 | true,1 | <>T<>h<>e<> <>Q<>u<>i<>c<>k<> <>B<>r<>o<>w<>n<>,16 | 16	true
+true | true | The Quick Brown,0 | 0	true
+true,1,3 | true,The | <The> <Quick> <Brown>,3 | 3	true
+true | true | The Quick Brown,0 | 0	true
+true | true | The Quick Brown,0 | 0	true
+true | true | The Quick Brown,0 | 0	true
+true | true | The Quick Brown,0 | 0	true
+true,1,1 | true,T | <T><h><e>< ><Q><u><i><c><k>< ><B><r><o><w><n>,15 | 15	true
+true | true | The Quick Brown,0 | 0	true
+true,16,15 | true, | The Quick Brown<>,1 | 1	true
+true,1,3,T,h,e | true,T,h,e | <The> <Qui>ck <Bro>wn,3 | 3	true
+true,4,4 | true,  | The< >Quick< >Brown,2 | 2	true
+true | true | The Quick Brown,0 | 0	true
+true,1,3 | true,The | <The> <Quick> <Brown>,3 | 3	true
+true,1,3 | true,aaa | <aaa>,1 | 1	true
+true | true | aaa,0 | 0	true
+true,1,3,aaa | true,aaa | <aaa>,1 | 0	true
+true | true | aaa,0 | 0	true
+true,1,3 | true,aaa | <aaa>,1 | 1	true
+true,1,0 | true, | <>a<>a<>a<>,4 | 4	true
+true | true | aaa,0 | 0	true
+true,1,1 | true,a | <a><a><a>,3 | 3	true
+true,1,0 | true, | <>a<>a<>a<>,4 | 4	true
+true,1,3 | true,aaa | <aaa>,1 | 1	true
+true | true | aaa,0 | 0	true
+true,1,1 | true,a | <a><a><a>,3 | 3	true
+true | true | aaa,0 | 0	true
+true,1,3 | true,aaa | <aaa>,1 | 1	true
+true | true | aaa,0 | 0	true
+true,1,0,1 | true,1 | <>a<>a<>a<>,4 | 4	true
+true,1,2,a | true,a | <aa>a,1 | 1	true
+true,1,3 | true,aaa | <aaa>,1 | 1	true
+true | true | aaa,0 | 0	true
+true | true | aaa,0 | 0	true
+true | true | aaa,0 | 0	true
+true | true | aaa,0 | 0	true
+true,1,1 | true,a | <a><a><a>,3 | 3	true
+true,1,1 | true,a | <a><a><a>,3 | 3	true
+true,4,3 | true, | aaa<>,1 | 1	true
+true,1,3,a,a,a | true,a,a,a | <aaa>,1 | 1	true
+true | true | aaa,0 | 0	true
+true | true | aaa,0 | 0	true
+true | true | aaa,0 | 0	true
+true,1,1 | true,f | <f>(<a>(<b>)<c>),4 | 4	true
+true | true | f(a(b)c),0 | 0	true
+true,1,8,f(a(b)c) | true,f(a(b)c) | <f(a(b)c)>,1 | 0	true
+true | true | f(a(b)c),0 | 0	true
+true,1,0 | true, | <>f<>(<a>(<>b<>)<>c<>)<>,8 | 8	true
+true,1,0 | true, | <>f<>(<>a<>(<>b<>)<>c<>)<>,9 | 9	true
+true,5,5 | true,b | f(a(<b>)c),1 | 1	true
+true,1,1 | true,f | <f><(><a><(><b><)><c><)>,8 | 8	true
+true,1,0 | true, | <>f<>(<>a<>(<>b<>)<>c<>)<>,9 | 9	true
+true,3,3 | true,a | f(<a>(<b>)<c>),3 | 3	true
+true,1,2 | true,f( | <f(>a<(>b<)>c<)>,4 | 4	true
+true,3,3 | true,a | f(<a>(<b>)<c>),3 | 3	true
+true,1,6 | true,f(a(b) | <f(a(b)>c),1 | 1	true
+true,1,1 | true,f | <f>(<a>(<b>)<c>),4 | 4	true
+true | true | f(a(b)c),0 | 0	true
+true,1,0,1 | true,1 | <>f<>(<>a<>(<>b<>)<>c<>)<>,9 | 9	true
+true | true | f(a(b)c),0 | 0	true
+true,1,1 | true,f | <f>(<a>(<b>)<c>),4 | 4	true
+true | true | f(a(b)c),0 | 0	true
+true | true | f(a(b)c),0 | 0	true
+true | true | f(a(b)c),0 | 0	true
+true | true | f(a(b)c),0 | 0	true
+true,1,1 | true,f | <f><(><a><(><b><)><c><)>,8 | 8	true
+true,3,3 | true,a | f(<a>(b)c),1 | 1	true
+true,9,8 | true, | f(a(b)c)<>,1 | 1	true
+true | true | f(a(b)c),0 | 0	true
+true | true | f(a(b)c),0 | 0	true
+true | true | f(a(b)c),0 | 0	true
+true | true | f(a(b)c),0 | 0	true
+true,1,3 | true,key | <key>=<val>; <k>2=<v>2,4 | 4	true
+true,11,11 | true,2 | key=val; k<2>=v<2>,2 | 2	true
+true,1,14,key=val; k2=v2 | true,key=val; k2=v2 | <key=val; k2=v2>,1 | 0	true
+true,1,7,key,val | true,key,val | <key=val>; <k2=v2>,2 | 2	true
+true,1,0 | true, | <>k<>e<>y<>=<>v<a>l<>;<> <>k<>2<>=<>v<>2<>,14 | 14	true
+true,1,0 | true, | <>k<>e<>y<>=<>v<>a<>l<>;<> <>k<>2<>=<>v<>2<>,15 | 15	true
+true | true | key=val; k2=v2,0 | 0	true
+true,1,1 | true,k | <k><e><y><=><v><a><l><;>< ><k><2><=><v><2>,14 | 14	true
+true,1,0 | true, | <>k<>e<>y<>=<>v<>a<>l<>;<> <>k<>2<>=<>v<>2<>,15 | 15	true
+true,6,6 | true,a | key=v<a>l; k2=v2,1 | 1	true
+true,1,5 | true,key=v | <key=v>a<l; k2=v2>,2 | 2	true
+true,6,6 | true,a | key=v<a>l; k2=v2,1 | 1	true
+true | true | key=val; k2=v2,0 | 0	true
+true,1,3 | true,key | <key>=<val>; <k>2=<v>2,4 | 4	true
+true | true | key=val; k2=v2,0 | 0	true
+true,1,0,1 | true,1 | <>k<>e<>y<>=<>v<>a<>l<>;<> <>k<>2<>=<>v<>2<>,15 | 15	true
+true | true | key=val; k2=v2,0 | 0	true
+true,1,3 | true,key | <key>=<val>; <k2>=<v2>,4 | 4	true
+true | true | key=val; k2=v2,0 | 0	true
+true | true | key=val; k2=v2,0 | 0	true
+true | true | key=val; k2=v2,0 | 0	true
+true | true | key=val; k2=v2,0 | 0	true
+true,1,1 | true,k | <k><e><y><=><v><a><l><;>< ><k><2><=><v><2>,14 | 14	true
+true,6,6 | true,a | key=v<a>l; k2=v2,1 | 1	true
+true,15,14 | true, | key=val; k2=v2<>,1 | 1	true
+true,1,3,k,e,y | true,k,e,y | <key>=<val>; k2=v2,2 | 2	true
+true,9,9 | true,  | key=val;< >k2=v2,1 | 1	true
+true | true | key=val; k2=v2,0 | 0	true
+true | true | key=val; k2=v2,0 | 0	true
+true,1,1 | true,x | <x>.<y>.<z>,3 | 3	true
+true | true | x.y.z,0 | 0	true
+true,1,5,x.y.z | true,x.y.z | <x.y.z>,1 | 0	true
+true | true | x.y.z,0 | 0	true
+true,1,0 | true, | <>x<>.<>y<>.<>z<>,6 | 6	true
+true,1,0 | true, | <>x<>.<>y<>.<>z<>,6 | 6	true
+true | true | x.y.z,0 | 0	true
+true,1,1 | true,x | <x><.><y><.><z>,5 | 5	true
+true,1,0 | true, | <>x<>.<>y<>.<>z<>,6 | 6	true
+true | true | x.y.z,0 | 0	true
+true,1,5 | true,x.y.z | <x.y.z>,1 | 1	true
+true | true | x.y.z,0 | 0	true
+true | true | x.y.z,0 | 0	true
+true,1,1 | true,x | <x>.<y>.<z>,3 | 3	true
+true | true | x.y.z,0 | 0	true
+true,1,0,1 | true,1 | <>x<>.<>y<>.<>z<>,6 | 6	true
+true | true | x.y.z,0 | 0	true
+true,1,1 | true,x | <x>.<y>.<z>,3 | 3	true
+true | true | x.y.z,0 | 0	true
+true | true | x.y.z,0 | 0	true
+true | true | x.y.z,0 | 0	true
+true | true | x.y.z,0 | 0	true
+true,1,1 | true,x | <x><.><y><.><z>,5 | 5	true
+true | true | x.y.z,0 | 0	true
+true,6,5 | true, | x.y.z<>,1 | 1	true
+true | true | x.y.z,0 | 0	true
+true | true | x.y.z,0 | 0	true
+true,2,2 | true,. | x<.>y<.>z,2 | 2	true
+true | true | x.y.z,0 | 0	true
+true,2,2 | true,d | %<d>,1 | 1	true
+true | true | %d,0 | 0	true
+true,1,2,%d | true,%d | <%d>,1 | 0	true
+true | true | %d,0 | 0	true
+true,1,0 | true, | <>%<>d<>,3 | 3	true
+true,1,0 | true, | <>%<>d<>,3 | 3	true
+true | true | %d,0 | 0	true
+true,1,1 | true,% | <%><d>,2 | 2	true
+true,1,0 | true, | <>%<>d<>,3 | 3	true
+true | true | %d,0 | 0	true
+true,1,2 | true,%d | <%d>,1 | 1	true
+true | true | %d,0 | 0	true
+true | true | %d,0 | 0	true
+true,2,2 | true,d | %<d>,1 | 1	true
+true | true | %d,0 | 0	true
+true,1,0,1 | true,1 | <>%<>d<>,3 | 3	true
+true | true | %d,0 | 0	true
+true,2,2 | true,d | %<d>,1 | 1	true
+true | true | %d,0 | 0	true
+true,2,2 | true,d | %<d>,1 | 1	true
+true,1,1 | true,% | <%>d,1 | 1	true
+true | true | %d,0 | 0	true
+true,1,1 | true,% | <%><d>,2 | 2	true
+true | true | %d,0 | 0	true
+true,3,2 | true, | %d<>,1 | 1	true
+true | true | %d,0 | 0	true
+true | true | %d,0 | 0	true
+true | true | %d,0 | 0	true
+true | true | %d,0 | 0	true
+true,2,2 | true,a |  <a> ,1 | 1	true
+true | true |  a ,0 | 0	true
+true,1,3, a  | true, a  | < a >,1 | 0	true
+true | true |  a ,0 | 0	true
+true,1,0 | true, | <> <a> <>,3 | 3	true
+true,1,0 | true, | <> <>a<> <>,4 | 4	true
+true | true |  a ,0 | 0	true
+true,1,1 | true,  | < ><a>< >,3 | 3	true
+true,1,0 | true, | <> <>a<> <>,4 | 4	true
+true,2,2 | true,a |  <a> ,1 | 1	true
+true,1,1 | true,  | < >a< >,2 | 2	true
+true,2,2 | true,a |  <a> ,1 | 1	true
+true | true |  a ,0 | 0	true
+true,2,2 | true,a |  <a> ,1 | 1	true
+true | true |  a ,0 | 0	true
+true,1,0,1 | true,1 | <> <>a<> <>,4 | 4	true
+true | true |  a ,0 | 0	true
+true,2,2 | true,a |  <a> ,1 | 1	true
+true | true |  a ,0 | 0	true
+true | true |  a ,0 | 0	true
+true | true |  a ,0 | 0	true
+true | true |  a ,0 | 0	true
+true,1,1 | true,  | < ><a>< >,3 | 3	true
+true,2,2 | true,a |  <a> ,1 | 1	true
+true,4,3 | true, |  a <>,1 | 1	true
+true | true |  a ,0 | 0	true
+true | true |  a ,0 | 0	true
+true | true |  a ,0 | 0	true
+true | true |  a ,0 | 0	true
+true,1,1 | true,h | <h>é<llo>,2 | 2	true
+true | true | héllo,0 | 0	true
+true,1,6,héllo | true,héllo | <héllo>,1 | 0	true
+true | true | héllo,0 | 0	true
+true,1,0 | true, | <>h<>�<>�<>l<>l<>o<>,7 | 7	true
+true,1,0 | true, | <>h<>�<>�<>l<>l<>o<>,7 | 7	true
+true | true | héllo,0 | 0	true
+true,1,1 | true,h | <h><�><�><l><l><o>,6 | 6	true
+true,1,0 | true, | <>h<>�<>�<>l<>l<>o<>,7 | 7	true
+true | true | héllo,0 | 0	true
+true,1,6 | true,héllo | <héllo>,1 | 1	true
+true | true | héllo,0 | 0	true
+true | true | héllo,0 | 0	true
+true,1,1 | true,h | <h>é<llo>,2 | 2	true
+true | true | héllo,0 | 0	true
+true,1,0,1 | true,1 | <>h<>�<>�<>l<>l<>o<>,7 | 7	true
+true,4,5,l | true,l | hé<ll>o,1 | 1	true
+true,1,1 | true,h | <h>é<llo>,2 | 2	true
+true,1,1 | true,h | <h>éllo,1 | 0	true
+true | true | héllo,0 | 0	true
+true | true | héllo,0 | 0	true
+true | true | héllo,0 | 0	true
+true,1,1 | true,h | <h><�><�><l><l><o>,6 | 6	true
+true | true | héllo,0 | 0	true
+true,7,6 | true, | héllo<>,1 | 1	true
+true,4,6,l,l,o | true,l,l,o | hé<llo>,1 | 1	true
+true | true | héllo,0 | 0	true
+true | true | héllo,0 | 0	true
+true | true | héllo,0 | 0	true
+abc	1
+true	xaxbxcx	4
+false	malformed pattern (ends with '%')
+false	malformed pattern (missing ']')
+false	invalid capture index %2
+true	xxx
+b	bc			abc
+nil	97	98	99
+1|1.0	inf	4
+2, 3	false	invalid value (nil) at index 2 in table for 'concat'
+b	false	bad argument #1 to 'select' (index out of range)
+2	X	É
+1.2345678901235e+19	-1	-9223372036854775808	inf
+1.0	2.5	inf	-9223372036854775808	-9223372036854775808
+6	5

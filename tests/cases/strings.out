@@ -1,0 +1,31 @@
+12	HELLO, WORLD	hello, world	12	dlroW ,olleH
+Hello	World	World	Hello, World	true	Hel
+72	100	72	Hi
+8	9	nil	3	nil
+Hello	nil	3	5
+ababab	ab,ab,ab		
+a;b;;c	-a-b-c-	hell0 world	1
+heLLo	hEllo	5
+bac	aabbcc	3
+a:1 b:2 c:3 
+[one][two][three]
+42    42 42   | 00042 +42
+ff FF 0xff 10 A
+3.141590 3.14      3.142 1.234568e+04 0.0001 1e+20
+hi         hi hi        | he
+"he said \"hi\"\
+"	%	 99.5%
+nil true true	12	1.5
+3 items	true
+120	ABCH	tab	end	single 'quoted'	long
+string	with ]] inside
+true	false	true	true	true	true
+trim me|
+key	value
+2024	01	15
+(a(b)c)	5	11	quick
+3	hel	ell
+nilx	1	1.0	-0.0
+4	0	97	98	99
+false	strings:30: bad argument #1 to 'rep' (string expected, got no value)
+false	strings:31: attempt to call a nil value (method 'bad')

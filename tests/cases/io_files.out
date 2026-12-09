@@ -1,0 +1,24 @@
+file	nil	file
+closed file
+[line1]
+[line2]
+[42 1.5]
+line1
+line2
+
+42	1.5
+
+
+nil	nil
+nil	nonexistent.txt: No such file or directory	2
+28	4
+liXX1
+28
+true	nil	true
+true	nil	new.txt: No such file or directory	2
+false	cannot open file 'missing' (No such file or directory)
+a12
+true
+first;second;third;
+false	attempt to use a closed file
+true	file (closed)

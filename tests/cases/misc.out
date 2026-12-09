@@ -1,0 +1,25 @@
+number	number	true
+1971-01-01 00:00:00
+1970	1
+6.0
+true	true	true
+3	3.5	3	-3	1	-1
+1.5	2.5	4.0	0.0	1.0	1.0	0.0
+3.0	2.0	true	3	0.7
+2147483648	0	inf
+9.2233720368548e+18	9007199254740992	true
+0.1	7.0	-7.0	1e+15	123456789.0
+2	255	nil	nil	nil	nil
+nil	nil	0.5	5.0	0.5	nil	nil
+0	true
+2	0
+true	function	true
+Lua 5.4	true	true
+10	10
+20
+5050
+4
+11
+0	true
+    1|2    |
+true

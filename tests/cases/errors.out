@@ -1,0 +1,24 @@
+false	errors:1: deep error
+false	errors:5: at caller
+nil
+false	errors:8: attempt to index a nil value (field 'a')
+errors:10: attempt to perform arithmetic on a nil value
+false	errors:12: attempt to get length of a nil value
+false	errors:13: bad 'for' limit (number expected, got string)
+false	errors:14: 'for' step is zero
+false	bad argument #2 to 'string.format' (number has no integer representation)
+false	bad argument #2 to 'string.format' (number expected, got string)
+false	invalid conversion '%y' to 'format'
+false	bad argument #1 to 'tostring' (value expected)
+false	bad argument #1 to 'setmetatable' (table expected, got number)
+false	bad argument #1 to 'ipairs' (value expected)
+true
+false	nil
+false	nil
+false	42
+false	errors:25: no field zzz
+false	errors:27: attempt to call a nil value (local 'a')
+false	errors:28: attempt to index a nil value (field 'b')
+false	errors:29: bad argument #1 to 'floor' (number expected, got string)
+false	errors:30: resulting string too large
+ERROR: errors:31: final 1

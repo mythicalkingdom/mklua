@@ -1,0 +1,158 @@
+{ SPDX-License-Identifier: GPL-3.0-or-later }
+program test_api;
+// the embedding API: limits, break from another thread, halt, errors, file confinement
+{$mode objfpc}{$H+}
+
+uses
+  {$IFDEF UNIX}cthreads,{$ENDIF}
+  SysUtils, Classes, lua_harness, lua_interp, mklua, MKPlat;
+
+var
+  Failures: Integer = 0;
+
+procedure Check(Cond: Boolean; const What: string);
+begin
+  if not Cond then begin WriteLn('FAIL: ', What); Inc(Failures); end;
+end;
+
+function Exec(const Src: string; out Output: string; Limits: TLuaLimits; out Msg: string): TRunResult;
+var
+  T: TBufferTerm;
+  F: TMemoryFiles;
+  S: TLuaSession;
+begin
+  T := TBufferTerm.Create;
+  F := TMemoryFiles.Create;
+  S := TLuaSession.Create(T, F);
+  try
+    S.Limits := Limits;
+    if not S.LoadSource(Src, 'test') then begin Msg := S.LastError; Output := ''; Result := rrError; Exit; end;
+    Result := S.Run;
+    Output := T.Output;
+    Msg := S.LastError;
+  finally
+    S.Free; F.Free; T.Free;
+  end;
+end;
+
+function DefLimits: TLuaLimits;
+begin
+  FillChar(Result, SizeOf(Result), 0);
+  Result.MaxDepth := 200;
+end;
+
+type
+  TBreaker = class(TThread)
+  public
+    S: TLuaSession;
+    procedure Execute; override;
+  end;
+
+procedure TBreaker.Execute;
+begin
+  Sleep(200);
+  S.RequestBreak;
+end;
+
+var
+  Out_, Msg: string;
+  L: TLuaLimits;
+  R: TRunResult;
+  T: TBufferTerm;
+  F: TMemoryFiles;
+  S: TLuaSession;
+  B: TBreaker;
+  T0: Int64;
+  Dir: string;
+  D: TDiskFiles;
+begin
+  { normal end, error, compile error }
+  R := Exec('print("ok")', Out_, DefLimits, Msg);
+  Check((R = rrEnd) and (Out_ = 'ok' + #13#10), 'plain run');
+  R := Exec('error("bad")', Out_, DefLimits, Msg);
+  Check((R = rrError) and (Msg = 'test:1: bad'), 'error: ' + Msg);
+  R := Exec('x = = 1', Out_, DefLimits, Msg);
+  Check((R = rrError) and (Pos('unexpected symbol', Msg) > 0), 'compile error: ' + Msg);
+  R := Exec('os.exit(3)', Out_, DefLimits, Msg);
+  Check(R = rrHalt, 'os.exit');
+  { step limit, not catchable by pcall }
+  L := DefLimits; L.MaxSteps := 100000;
+  R := Exec('print(pcall(function() while true do end end))', Out_, L, Msg);
+  Check(R = rrLimit, 'step limit not catchable');
+  { time limit }
+  L := DefLimits; L.MaxTimeMs := 150;
+  T0 := MKTicks;
+  R := Exec('local n = 0 while true do n = n + 1 end', Out_, L, Msg);
+  Check((R = rrLimit) and (MKTicks - T0 < 3000), 'time limit');
+  { output limit }
+  L := DefLimits; L.MaxOutput := 100;
+  R := Exec('for i = 1, 1000 do print("0123456789") end', Out_, L, Msg);
+  Check(R = rrLimit, 'output limit');
+  { memory limit }
+  L := DefLimits; L.MaxBytes := 2 * 1024 * 1024;
+  R := Exec('local t = {} for i = 1, 10000000 do t[i] = {i} end', Out_, L, Msg);
+  Check(R = rrLimit, 'memory limit');
+  R := Exec('local s = "x" while true do s = s .. s end', Out_, L, Msg);
+  Check(R = rrLimit, 'memory limit (strings)');
+  { depth }
+  L := DefLimits; L.MaxDepth := 50;
+  R := Exec('local function f(n) return 1 + f(n + 1) end print(pcall(f, 1))', Out_, L, Msg);
+  Check((R = rrEnd) and (Pos('stack overflow', Out_) > 0), 'stack overflow is a catchable error: ' + Out_);
+  { coroutines: limits and break reach the coroutine thread; abandoned coroutines are cleaned up }
+  L := DefLimits; L.MaxSteps := 200000;
+  R := Exec('local c = coroutine.wrap(function() while true do end end) c()', Out_, L, Msg);
+  Check(R = rrLimit, 'step limit inside a coroutine');
+  R := Exec('local c = coroutine.wrap(function() os.exit(5) end) c()', Out_, DefLimits, Msg);
+  Check(R = rrHalt, 'os.exit inside a coroutine');
+  R := Exec('for i = 1, 50 do local c = coroutine.wrap(function() coroutine.yield(1) end) c() end print("ok")', Out_, DefLimits, Msg);
+  Check((R = rrEnd) and (Out_ = 'ok' + #13#10), 'abandoned coroutines');
+  L := DefLimits; L.MaxBytes := 1024 * 1024;
+  R := Exec('local t = {} for i = 1, 100000 do t[i] = coroutine.create(print) end', Out_, L, Msg);
+  Check(R = rrLimit, 'coroutine count bounded by MaxBytes');
+  L := DefLimits; L.MaxCoDepth := 100;
+  R := Exec('local c = coroutine.wrap(function() local function f(n) return 1 + f(n + 1) end print(pcall(f, 1)) end) c()', Out_, L, Msg);
+  Check((R = rrEnd) and (Pos('stack overflow', Out_) > 0), 'coroutine depth: ' + Out_);
+  { garbage is collected: a script that churns far more than MaxBytes survives, a real leak still hits the limit }
+  L := DefLimits; L.MaxBytes := 8 * 1024 * 1024;
+  R := Exec('local keep = {} for i = 1, 300000 do local t = {string.rep("x", 200), i} if i % 1000 == 0 then keep[#keep + 1] = t end end print(#keep)', Out_, L, Msg);
+  Check((R = rrEnd) and (Out_ = '300' + #13#10), 'collector reclaims garbage: ' + Out_ + Msg);
+  R := Exec('local keep = {} for i = 1, 300000 do keep[i] = {string.rep("x", 200), i} end', Out_, L, Msg);
+  Check(R = rrLimit, 'live data still hits MaxBytes');
+  { break from another thread }
+  T := TBufferTerm.Create;
+  F := TMemoryFiles.Create;
+  S := TLuaSession.Create(T, F);
+  B := TBreaker.Create(True);
+  try
+    S.LoadSource('while true do end', 'brk');
+    B.S := S;
+    B.Start;
+    R := S.Run;
+    Check(R = rrBreak, 'requestBreak');
+    B.WaitFor;
+  finally
+    B.Free; S.Free; F.Free; T.Free;
+  end;
+  { file confinement: a disk harness rooted in a temp folder }
+  Dir := MKTempDir + 'mklua_test_' + IntToStr(MKProcessID) + PathDelim;
+  ForceDirectories(Dir);
+  T := TBufferTerm.Create;
+  D := TDiskFiles.Create(Dir);
+  S := TLuaSession.Create(T, D);
+  try
+    S.LoadSource('local f = assert(io.open("a.txt", "w")) f:write("hi") f:close() ' +
+      'print(io.open("../escape.txt", "w")) print(io.open("/etc/passwd")) print(io.open("sub/../x", "w")) ' +
+      'print(io.open("a.txt"):read("a"))', 'conf');
+    R := S.Run;
+    Check(R = rrEnd, 'confinement run: ' + S.LastError);
+    Check(Pos('hi', T.Output) > 0, 'file written and read back');
+    Check(FileExists(Dir + 'a.txt'), 'file on disk');
+    Check(not FileExists(Dir + '../escape.txt'), 'no escape');
+    Check(Pos('Permission denied', T.Output) > 0, 'escape refused: ' + T.Output);
+  finally
+    S.Free; D.Free; T.Free;
+  end;
+  DeleteFile(Dir + 'a.txt');
+  RemoveDir(Dir);
+  if Failures = 0 then WriteLn('api tests passed') else begin WriteLn(Failures, ' failed'); Halt(1); end;
+end.
