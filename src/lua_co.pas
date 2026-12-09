@@ -50,6 +50,7 @@ type
     destructor Destroy; override;
     procedure MarkChildren(H: TLuaHeap); override;
     procedure Release; override;
+    function ByteSize: Integer; override;
   end;
 
   TCoState = class
@@ -94,9 +95,23 @@ begin
   if HasSaved then Interp.MarkFlow(SvFrame, SvRoots, SvTop);
 end;
 
-procedure TCoroutine.Release;
+function TCoroutine.ByteSize: Integer;
 begin
-  { coroutines are pinned, so they are only released when the heap is destroyed (after Shutdown) }
+  Result := 64 * 1024;           // charged like the stack of its thread
+end;
+
+procedure KillCo(L: TLuaInterp; Co: TCoroutine); forward;
+
+{ Called when the collector finds the coroutine unreachable (or when the heap is destroyed, after Shutdown): a suspended one
+  still has a thread with a stack that must be unwound. }
+procedure TCoroutine.Release;
+var
+  St: TCoState;
+begin
+  St := TCoState(Interp.CoState);
+  if St = nil then Exit;
+  St.All.Remove(Self);
+  if Started and not Finished then KillCo(Interp, Self);
 end;
 
 destructor TCoroutine.Destroy;
@@ -289,9 +304,22 @@ end;
 procedure GCMark(L: TLuaInterp);
 var
   St: TCoState;
+  Co: TCoroutine;
 begin
   St := State(L);
-  if (St <> nil) and (St.Current <> nil) then L.MarkFlow(St.MainFrame, St.MainRoots, St.MainTop);
+  if St = nil then Exit;
+  if St.MainCo <> nil then L.Heap.MarkObj(St.MainCo);
+  if St.Current <> nil then
+  begin
+    L.MarkFlow(St.MainFrame, St.MainRoots, St.MainTop);
+    { the running coroutine and the ones that resumed it (their flows are saved in them) }
+    Co := St.Current;
+    while Co <> nil do
+    begin
+      L.Heap.MarkObj(Co);
+      Co := Co.Resumer;
+    end;
+  end;
 end;
 
 procedure Shutdown(L: TLuaInterp);
@@ -326,7 +354,6 @@ begin
   L.Heap.Add(Result, 64 * 1024);      // charged like the stack of its thread, so MaxBytes bounds the number of coroutines
   if (L.Heap.MaxBytes > 0) and (L.Heap.Bytes > L.Heap.MaxBytes) then raise EMKLimit.Create('memory limit');
   Result.Fn := F;
-  L.Heap.Pin(Result);
   Result.Status := csSuspended;
   State(L).All.Add(Result);
 end;
@@ -394,6 +421,7 @@ begin
     if St.MainCo = nil then
     begin
       St.MainCo := NewCo(TLuaInterp(L), NilValue);
+      TLuaInterp(L).Heap.Pin(St.MainCo);
       St.MainCo.IsMain := True;
       St.MainCo.Status := csRunning;
       St.MainCo.Started := True;

@@ -393,7 +393,10 @@ begin
       begin
         Advance;
         OpenScope;
+        N := FS.NSlots;
         Result := ParseBlock([tkEnd]);
+        TBlockStmt(Result).ClearLo := N;
+        TBlockStmt(Result).ClearHi := FS.NSlots;
         CloseScope;
         ExpectMatch(tkEnd, tkDo, L);
       end;

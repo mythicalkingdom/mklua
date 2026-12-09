@@ -176,6 +176,13 @@ begin
       on E: EMKBreak do begin FResult := rrBreak; FLastError := 'interrupted'; end;
       on E: Exception do begin FResult := rrError; FLastError := 'internal error: ' + E.ClassName + ': ' + E.Message; end;
     end;
+    FInterp.Unwind(nil, 0, 0, nil);
+    if FResult in [rrEnd, rrError] then
+      try
+        FInterp.CloseState;               // the __gc metamethods of everything still alive, as lua_close does
+      except
+        on E: Exception do ;
+      end;
   finally
     FInterp.Unwind(nil, 0, 0, nil);
     SetExceptionMask(Mask);

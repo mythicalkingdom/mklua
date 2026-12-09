@@ -7,7 +7,7 @@ unit lua_lib;
 interface
 
 uses
-  SysUtils, Classes, Math, lua_value, lua_defs, lua_harness, lua_interp, lua_lexer, lua_parser, lua_args, lua_lstr, lua_co,
+  SysUtils, Classes, Math, lua_value, lua_defs, lua_harness, lua_interp, lua_lexer, lua_parser, lua_args, lua_lstr, lua_co, lua_debug,
   MKPlat;
 
 procedure OpenLibs(L: TLuaInterp);
@@ -186,6 +186,7 @@ begin
   if (T.Meta <> nil) and (T.Meta.GetStr('__metatable').K <> vkNil) then
     L.RuntimeError('cannot change a protected metatable');
   if M.K = vkNil then T.Meta := nil else T.Meta := TableOf(M);
+  TLuaInterp(L).NoteMetatable(T);
   Result := [A[0]];
 end;
 
@@ -334,9 +335,22 @@ var
   Opt: string;
 begin
   Opt := OptStr(L, A, 0, 'collect', 'collectgarbage');
-  if Opt = 'count' then Result := [MkFloat(TLuaInterp(L).Heap.Bytes / 1024.0), MkInt(0)]
-  else if (Opt = 'step') or (Opt = 'isrunning') then Result := [MkBool(True)]
-  else Result := [MkInt(0)];
+  if Opt = 'count' then Result := [MkFloat(TLuaInterp(L).Heap.Bytes / 1024.0)]
+  else if Opt = 'collect' then
+  begin
+    TLuaInterp(L).CollectGarbage;
+    Result := [MkInt(0)];
+  end
+  else if Opt = 'step' then
+  begin
+    TLuaInterp(L).CollectGarbage;
+    Result := [MkBool(True)];
+  end
+  else if Opt = 'isrunning' then Result := [MkBool(True)]
+  else if (Opt = 'incremental') or (Opt = 'generational') then Result := [L.NewStr('incremental')]
+  else if (Opt = 'stop') or (Opt = 'restart') then Result := [MkInt(0)]
+  else if (Opt = 'setpause') or (Opt = 'setstepmul') then Result := [MkInt(100)]
+  else ArgError(L, 0, 'collectgarbage', 'invalid option ''' + Opt + '''');
 end;
 
 function ChunkDisplayName(const Name: string; IsFile: Boolean): string;
@@ -1602,6 +1616,8 @@ begin
   OpenStringLib(L);
   OpenCoroutineLib(L);
   L.SetField(Loaded, 'coroutine', L.GetField(G, 'coroutine'));
+  OpenDebugLib(L);
+  L.SetField(Loaded, 'debug', L.GetField(G, 'debug'));
   OpenUtf8Lib(L);
   L.SetField(Loaded, 'utf8', L.GetField(G, 'utf8'));
   L.SetField(Loaded, 'string', L.GetField(G, 'string'));

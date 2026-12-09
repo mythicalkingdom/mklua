@@ -1,0 +1,12 @@
+nil	kept string	nil	42	true
+2	2	3
+true	nil	nil
+1	gc x
+1
+payload
+2
+after bad finalizer
+end of script
+exit survivor
+exit 2
+exit 1

@@ -27,6 +27,8 @@ S.RequestBreak;                      // from another thread
 | `lua_args.pas` | argument checking helpers for native functions (messages like real Lua) |
 | `lua_lstr.pas` | string and utf8 libraries: Lua patterns (port of lstrlib.c matcher), `format`, `gsub`, `gmatch` |
 | `lua_fmt.pas` | exact `%f %e %g %a` conversion (bignum digits, round half to even) so output matches C printf and real Lua |
+| `lua_pack.pas` | `string.pack/unpack/packsize` (port of the lstrlib.c format handling) |
+| `lua_debug.pas` | small `debug` library: traceback, getinfo (no locals/hooks), get/setmetatable, get/setupvalue |
 | `lua_co.pas` | coroutines, one thread per coroutine, strict hand-off with events |
 | `lua_lib.pas` | base, table, math, os, io (files via `TMKFiles`, whole file in memory, written back on flush/close), `load`, `require` |
 | `mklua.pas` | `TLuaSession`: runs the script on a thread with a stack sized to `MaxDepth` |
@@ -45,7 +47,14 @@ S.RequestBreak;                      // from another thread
   **Rule: a node or native that keeps a heap value in a Pascal variable across a call to `Eval/EvalMulti/Exec/Call` must `PushRoot` it first and reset `RootTop` after** (see `TBinExpr`, `TIndexExpr`, `TCallExpr`, `TTableExpr`, `EvalList`, `TAssignStmt`, `TGenForStmt`; `Call` roots the function and arguments of natives; `CallClosure` resets `RootTop` on exit).
   Natives that allocate but never call back into Lua need nothing. Each coroutine keeps its own `CurFrame/Roots/RootTop` (saved in `TCoroutine.Sv*` while not running; `GCHook` marks the main flow).
   **Stress mode:** `MKLUA_GCSTRESS=1` (or `Interp.SetGCStress(True)`) collects at every safe point and poisons dead objects instead of freeing them, so a missed root shows as wrong data or an access violation. Run `MKLUA_GCSTRESS=1 bin/runtests tests/cases` (not `test_api`: its churn tests are quadratic under stress) after touching evaluator nodes or natives.
-  `MaxBytes` bounds the live size (checked after a collection); a native can overshoot by up to `HardLimit`. Not done: weak tables, `__gc`, sweeping abandoned coroutines (they live until the session ends).
+  `MaxBytes` bounds the live size (checked after a collection); a native can overshoot by up to `HardLimit`.
+  **Weak tables** (`__mode`): `TLTable.MarkChildren` skips the weak parts (strings are never weak) and queues the table; `Heap.ClearWeak` runs after marking (a dead key becomes a harmless tombstone).
+  Weak-key tables are not ephemerons (a value that refers to its own key keeps it alive).
+  **`__gc`**: `setmetatable` registers the table (`NoteMetatable`) only if the metatable has `__gc` at that moment, as in Lua. After marking, unreachable registered tables are resurrected (`Heap.Resurrect`) and
+  `RunFinalizers` calls them after the sweep (errors ignored, newest first, not re-entrant); `CloseState` finalizes everything left when a run ends normally or with an error (not for os.exit, limits, break).
+  Locals of a `do ... end` block are cleared on exit (`TBlockStmt.ClearLo/Hi`) so dead locals do not keep objects alive. `collectgarbage()` and `collectgarbage("step")` run a full collection.
+  **Coroutines are collected** like other objects (`TCoroutine.Release` unwinds the thread of an unreachable suspended one); the running coroutine and its resumer chain are marked by `GCHook`.
+  Creating a coroutine costs a thread (about 0.25 ms of system time): 20000 abandoned `wrap`s take several seconds.
 - **Errors.** `ELuaError.Value` carries the Lua error value. `pcall`/`xpcall` catch only that; `EMKLimit`, `EMKBreak`, `EMKHalt` pass through.
   `CurLine = -1` marks "a native function called straight from pcall": no position is added (as in real Lua).
   Messages follow Lua 5.4 including variable names (`attempt to index a nil value (local 'x')`).
@@ -58,8 +67,8 @@ S.RequestBreak;                      // from another thread
 ## Not done yet (in rough priority order)
 
 1. (done) Coroutines.
-2. `__gc`; weak tables; collecting abandoned coroutines.
-3. `string.pack/unpack`, `os.execute/popen` (deliberately absent), `debug` library, `_ENV`, `load` with an env argument.
+2. (done) weak tables, `__gc`; weak tables; collecting abandoned coroutines.
+3. `os.execute/popen` (deliberately absent), `debug.getlocal/sethook` (stubs), assignment to `_ENV` itself (`_ENV = t`; reading it, `local _ENV`, parameters named `_ENV` and `load(..., env)` work), `goto` into nested blocks edge cases.
 4. Speed: fib(30) 0.4 s (real Lua 0.1 s). Remaining costs: argument/result arrays for native calls, `TCallExpr.EvalMulti` (vararg/multi-value calls), table allocation, `Tick` per call.
 
 ## Speed rules (the evaluator is hot code)

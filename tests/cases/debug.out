@@ -1,0 +1,12 @@
+debug:2
+Lua	debug	3	@
+C	[C]
+Lua	0	true
+nil
+string	true
+true	true
+locked	true
+up1	up2
+up1	12
+true
+0	nil

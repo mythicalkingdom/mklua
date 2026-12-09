@@ -71,9 +71,11 @@ type
   public
     Meta: TLTable;
     Heap: TLuaHeap;       // charged for the memory the table grows by
+    FinFlag: Boolean;     // registered for finalization (its metatable had __gc when it was set)
     IsUD: Boolean;        // a userdata: a table that scripts cannot index directly (type() says 'userdata')
     UData: TObject;       // owned by the host side (freed with the table)
     procedure Reset;          // back to an empty plain table (for reuse)
+    procedure ClearWeak(WK, WV: Boolean);
     destructor Destroy; override;
     function ByteSize: Integer; override;
     procedure MarkChildren(H: TLuaHeap); override;
@@ -114,7 +116,9 @@ type
     FPinned: TList;
     FMarkStack: TList;
     FGraveyard: TList;
-    FTabPool, FStrPool: TList;     // dead tables and strings kept for reuse: the FPC heap is slow for many small objects
+    FTabPool, FStrPool: TList;
+    FWeak: TList;                  // marked tables with weak parts, cleared after marking
+    FFin: TList;                   // tables with a __gc metamethod that have not been finalized yet     // dead tables and strings kept for reuse: the FPC heap is slow for many small objects
   public
     Bytes: Int64;
     MaxBytes: Int64;      // 0 = no limit
@@ -122,6 +126,8 @@ type
     Pinning: Boolean;     // objects added now are pinned
     Stress: Boolean;      // poison instead of free, and keep the dead objects until the end
     Collections: Integer;
+    KeyMode, KeyGc: TValue;   // the strings '__mode' and '__gc' (set by the interpreter, pinned)
+    ToFinalize: TList;        // unreachable tables found by the last collection whose __gc must be called
     constructor Create;
     destructor Destroy; override;
     procedure Add(O: TLObj; Size: Integer);
@@ -133,6 +139,12 @@ type
     procedure MarkPinned;
     procedure Propagate;
     procedure Sweep;
+    procedure RegisterFinalizer(T: TLTable);
+    procedure Resurrect;
+    procedure ClearWeak;
+    function FinalizerCount: Integer;
+    function FinalizerAt(I: Integer): TLTable;
+    procedure ForgetAllFinalizers;
   end;
 
   { the interpreter state a native function sees; implemented in lua_interp }
@@ -613,15 +625,55 @@ end;
 procedure TLTable.MarkChildren(H: TLuaHeap);
 var
   I: Integer;
+  M: TValue;
+  WK, WV: Boolean;
 begin
-  if Meta <> nil then H.MarkObj(Meta);
-  for I := 0 to FCount - 1 do H.MarkValue(FArr[I]);
+  WK := False; WV := False;
+  if Meta <> nil then
+  begin
+    H.MarkObj(Meta);
+    M := Meta.Get(H.KeyMode);
+    if M.K = vkStr then
+    begin
+      WK := Pos('k', TLStr(M.P).S) > 0;
+      WV := Pos('v', TLStr(M.P).S) > 0;
+    end;
+  end;
+  if WK or WV then H.FWeak.Add(Self);
+  { a weak reference does not keep a collectable value alive; strings are values and are always kept }
+  for I := 0 to FCount - 1 do
+    if not WV or (FArr[I].K = vkStr) then H.MarkValue(FArr[I]);
   { keys of emptied slots stay in the table as tombstones and are still compared, so they must stay alive too }
   for I := 0 to System.Length(FKeys) - 1 do
     if FKeys[I].K <> vkNil then
     begin
-      H.MarkValue(FKeys[I]);
-      H.MarkValue(FVals[I]);
+      if not WK or (FKeys[I].K = vkStr) then H.MarkValue(FKeys[I]);
+      if not WV or (FVals[I].K = vkStr) then H.MarkValue(FVals[I]);
+    end;
+end;
+
+function IsDead(const V: TValue): Boolean;
+begin
+  Result := (V.K in [vkTable, vkFunc, vkCell, vkThread]) and (V.P <> nil) and not TLObj(V.P).Marked;
+end;
+
+procedure TLTable.ClearWeak(WK, WV: Boolean);
+var
+  I: Integer;
+begin
+  if WV then
+    for I := FCount downto 1 do
+      if I <= FCount then
+        if IsDead(FArr[I - 1]) then SetInt(I, NilValue);
+  for I := 0 to System.Length(FKeys) - 1 do
+    if (FKeys[I].K <> vkNil) and (FVals[I].K <> vkNil) then
+    begin
+      if WK and IsDead(FKeys[I]) then
+      begin
+        FVals[I] := NilValue;
+        FKeys[I] := MkBool(True);        // a dead key must not be dereferenced again: an empty slot with a harmless key
+      end
+      else if WV and IsDead(FVals[I]) then FVals[I] := NilValue;
     end;
 end;
 
@@ -980,6 +1032,9 @@ begin
   FMarkStack := TList.Create;
   FGraveyard := TList.Create;
   FTabPool := TList.Create;
+  FWeak := TList.Create;
+  FFin := TList.Create;
+  ToFinalize := TList.Create;
   FStrPool := TList.Create;
   NextGC := 4 * 1024 * 1024;
 end;
@@ -994,6 +1049,9 @@ begin
   for I := 0 to FTabPool.Count - 1 do TObject(FTabPool[I]).Free;
   for I := 0 to FStrPool.Count - 1 do TObject(FStrPool[I]).Free;
   FTabPool.Free;
+  FWeak.Free;
+  FFin.Free;
+  ToFinalize.Free;
   FStrPool.Free;
   FObjs.Free;
   FPinned.Free;
@@ -1035,6 +1093,7 @@ begin
   Meta := nil;
   UData := nil;
   IsUD := False;
+  FinFlag := False;
   FCount := 0;
   FUsed := 0;
   if System.Length(FArr) > 64 then SetLength(FArr, 0);
@@ -1044,6 +1103,74 @@ begin
     FillChar(FKeys[0], System.Length(FKeys) * SizeOf(TValue), 0);     // vkNil = 0
     FillChar(FVals[0], System.Length(FVals) * SizeOf(TValue), 0);
   end;
+end;
+
+procedure TLuaHeap.RegisterFinalizer(T: TLTable);
+begin
+  if not T.FinFlag then
+  begin
+    T.FinFlag := True;
+    FFin.Add(T);
+  end;
+end;
+
+function TLuaHeap.FinalizerCount: Integer;
+begin
+  Result := FFin.Count;
+end;
+
+function TLuaHeap.FinalizerAt(I: Integer): TLTable;
+begin
+  Result := TLTable(FFin[I]);
+end;
+
+procedure TLuaHeap.ForgetAllFinalizers;
+begin
+  FFin.Clear;
+end;
+
+{ Unreachable tables that still have to be finalized are brought back to life (with everything they refer to) for the call. }
+procedure TLuaHeap.Resurrect;
+var
+  I, N: Integer;
+  T: TLTable;
+begin
+  Propagate;
+  N := 0;
+  for I := 0 to FFin.Count - 1 do
+  begin
+    T := TLTable(FFin[I]);
+    if T.Marked then begin FFin[N] := T; Inc(N); end
+    else
+    begin
+      T.FinFlag := False;
+      ToFinalize.Add(T);
+      MarkObj(T);
+    end;
+  end;
+  FFin.Count := N;
+  Propagate;
+end;
+
+procedure TLuaHeap.ClearWeak;
+var
+  I: Integer;
+  T: TLTable;
+  M: TValue;
+  WK, WV: Boolean;
+begin
+  for I := 0 to FWeak.Count - 1 do
+  begin
+    T := TLTable(FWeak[I]);
+    WK := False; WV := False;
+    if T.Meta <> nil then
+    begin
+      M := T.Meta.Get(KeyMode);
+      if M.K = vkStr then begin WK := Pos('k', TLStr(M.P).S) > 0; WV := Pos('v', TLStr(M.P).S) > 0; end;
+    end;
+    T.ClearWeak(WK, WV);
+  end;
+  FWeak.Clear;
 end;
 
 procedure TLuaHeap.Pin(O: TLObj);

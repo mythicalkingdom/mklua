@@ -143,6 +143,7 @@ type
     RootTop: Integer;
     GCHook: procedure(L: TLuaInterp);   // marks the roots that belong to other flows (coroutines)
     GCCount: Integer;
+    Finalizing: Boolean;
     CoState: TObject;           // coroutine bookkeeping of lua_co (the running coroutine, all coroutines)
     OnShutdown: procedure(L: TLuaInterp);
     FileMeta: TLTable;          // metatable of file handles (io library)
@@ -184,6 +185,9 @@ type
     procedure PushRoot(const V: TValue); inline;
     procedure PushRoots(const A: TValArr);
     procedure CollectGarbage;
+    procedure RunFinalizers;
+    procedure CloseState;
+    procedure NoteMetatable(T: TLTable);
     procedure MarkFlow(AFrame: TFrame; const ARoots: TValArr; ATop: Integer);
     procedure SetGCStress(On: Boolean);
     procedure CheckLimits;
@@ -318,7 +322,9 @@ type
     Stmts: TStmtList;
     LabelNames: array of string;
     LabelPos: array of Integer;
+    ClearLo, ClearHi: Integer;     // slots of the locals of a do-block: cleared on exit so the collector does not see dead locals
     function Exec(F: TFrame): TSig; override;
+    function ExecBody(F: TFrame): TSig;
   end;
 
   TExprStmt = class(TStmt)
@@ -491,6 +497,10 @@ begin
   Term := ATerm;
   Files := AFiles;
   Heap := TLuaHeap.Create;
+  Heap.Pinning := True;
+  Heap.KeyMode := NewStr('__mode');
+  Heap.KeyGc := NewStr('__gc');
+  Heap.Pinning := False;
   Globals := NewTable;
   StringMeta := nil;
   Limits.MaxDepth := 200;
@@ -632,6 +642,8 @@ begin
   MarkFlow(CurFrame, Roots, RootTop);
   if Assigned(GCHook) then GCHook(Self);        // the other flows of control: coroutines
   Heap.Propagate;
+  Heap.Resurrect;
+  Heap.ClearWeak;
   Heap.Sweep;
   Inc(GCCount);
   Live := Heap.Bytes;
@@ -642,7 +654,67 @@ begin
     if Heap.NextGC < 4 * 1024 * 1024 then Heap.NextGC := 4 * 1024 * 1024;
     if (Heap.MaxBytes > 0) and (Heap.NextGC > Heap.MaxBytes) then Heap.NextGC := Heap.MaxBytes + 1;
   end;
+  RunFinalizers;
   if (Heap.MaxBytes > 0) and (Live > Heap.MaxBytes) then raise EMKLimit.Create('memory limit');
+end;
+
+procedure TLuaInterp.NoteMetatable(T: TLTable);
+begin
+  if (T.Meta <> nil) and (T.Meta.Get(Heap.KeyGc).K <> vkNil) then Heap.RegisterFinalizer(T);
+end;
+
+{ Call the __gc metamethods of the tables the last collection found unreachable.  Errors in a finalizer are ignored. }
+procedure TLuaInterp.RunFinalizers;
+var
+  I, Mark, SDepth, RM: Integer;
+  T: TLTable;
+  H: TValue;
+  SFrame: TFrame;
+  SProto: TFuncProto;
+  SLine: Integer;
+  List: array of TLTable;
+begin
+  if (Heap.ToFinalize.Count = 0) or Finalizing then Exit;
+  SetLength(List, Heap.ToFinalize.Count);
+  for I := 0 to High(List) do List[I] := TLTable(Heap.ToFinalize[I]);
+  Heap.ToFinalize.Clear;
+  Finalizing := True;
+  Mark := RootTop;
+  SDepth := Depth; SFrame := CurFrame; SProto := CurProto; SLine := CurLine;
+  try
+    for I := 0 to High(List) do PushRoot(MkTable(List[I]));
+    RM := RootTop;
+    for I := High(List) downto 0 do       // like Lua: in the reverse order of marking for finalization
+    begin
+      T := List[I];
+      if T.Meta = nil then Continue;
+      H := T.Meta.Get(Heap.KeyGc);
+      if H.K <> vkFunc then Continue;
+      try
+        Call(H, [MkTable(T)]);
+      except
+        on E: ELuaError do Unwind(SFrame, SDepth, RM, SProto);
+      end;
+    end;
+  finally
+    Finalizing := False;
+    CurLine := SLine;
+    RootTop := Mark;
+  end;
+end;
+
+{ At the end of a run: finalize everything that is still registered, newest first. }
+procedure TLuaInterp.CloseState;
+var
+  I: Integer;
+begin
+  for I := 0 to Heap.FinalizerCount - 1 do
+  begin
+    Heap.ToFinalize.Add(Heap.FinalizerAt(I));
+    Heap.FinalizerAt(I).FinFlag := False;
+  end;
+  Heap.ForgetAllFinalizers;
+  RunFinalizers;          // walks its list backwards: the newest object first
 end;
 
 procedure TLuaInterp.Out(const S: RawByteString);
@@ -1789,6 +1861,12 @@ end;
 { ---------------- statements ---------------- }
 
 function TBlockStmt.Exec(F: TFrame): TSig;
+begin
+  Result := ExecBody(F);
+  if ClearHi > ClearLo then FillChar(F.Slots[ClearLo], (ClearHi - ClearLo) * SizeOf(TValue), 0);   // vkNil = 0
+end;
+
+function TBlockStmt.ExecBody(F: TFrame): TSig;
 var
   I, J, N: Integer;
   Ip: TLuaInterp;
