@@ -236,6 +236,7 @@ type
   TIndexExpr = class(TExpr)
   public
     Obj, Key: TExpr;
+    IsEnvField: Boolean;      // a global name read through a visible _ENV
     function Eval(F: TFrame): TValue; override;
     function Describe: string; override;
   end;
@@ -266,6 +267,12 @@ type
     function IsMulti: Boolean; override;
     function EvalMulti(F: TFrame): TValArr; override;
     function Describe: string; override;
+  end;
+
+  { the bare name _ENV when no local of that name is visible: the table of globals }
+  TGlobalsExpr = class(TExpr)
+  public
+    function Eval(F: TFrame): TValue; override;
   end;
 
   TFuncExpr = class(TExpr)
@@ -1323,6 +1330,11 @@ begin
   Result := 'local ''' + Info.Name + '''';
 end;
 
+function TGlobalsExpr.Eval(F: TFrame): TValue;
+begin
+  Result := MkTable(F.I.Globals);
+end;
+
 function TUpExpr.Eval(F: TFrame): TValue;
 begin
   Result := F.Cl.Ups[Idx].V;
@@ -1373,7 +1385,10 @@ end;
 function TIndexExpr.Describe: string;
 begin
   if (Key is TConstExpr) and (TConstExpr(Key).V.K = vkStr) then
-    Result := 'field ''' + StrOf(TConstExpr(Key).V) + ''''
+    begin
+      if IsEnvField then Result := 'global ''' else Result := 'field ''';
+      Result := Result + StrOf(TConstExpr(Key).V) + '''';
+    end
   else
     Result := '';
 end;

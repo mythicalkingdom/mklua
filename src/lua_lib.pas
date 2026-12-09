@@ -356,19 +356,26 @@ begin
   end;
 end;
 
-function LoadSource(L: TLuaInterp; const Src: RawByteString; const ChunkName: string; out Fn: TValue; out Err: string): Boolean;
+function LoadSourceEnv(L: TLuaInterp; const Src: RawByteString; const ChunkName: string; out Fn: TValue; out Err: string;
+  HasEnv: Boolean; const Env: TValue): Boolean;
 var
   C: TLClosure;
 begin
   Result := False;
   Err := '';
   try
-    C := CompileChunk(L, Src, ChunkName);
+    C := CompileChunk(L, Src, ChunkName, HasEnv);
+    if HasEnv then C.Ups[0].V := Env;
     Fn := MkFunc(C);
     Result := True;
   except
     on E: ELuaSyntax do Err := E.Message;
   end;
+end;
+
+function LoadSource(L: TLuaInterp; const Src: RawByteString; const ChunkName: string; out Fn: TValue; out Err: string): Boolean;
+begin
+  Result := LoadSourceEnv(L, Src, ChunkName, Fn, Err, False, NilValue);
 end;
 
 function LbLoad(L: TLuaState; const A: TValArr): TValArr;
@@ -397,7 +404,7 @@ begin
     Src := CheckStr(L, A, 0, 'load');
     Name := OptStr(L, A, 1, Src, 'load');
   end;
-  if LoadSource(Ip, Src, ChunkDisplayName(Name, False), Fn, Err) then Result := [Fn]
+  if LoadSourceEnv(Ip, Src, ChunkDisplayName(Name, False), Fn, Err, Length(A) > 3, Arg(A, 3)) then Result := [Fn]
   else Result := [NilValue, Ip.NewStr(Err)];
 end;
 

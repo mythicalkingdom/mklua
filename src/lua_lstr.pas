@@ -7,7 +7,7 @@ unit lua_lstr;
 interface
 
 uses
-  SysUtils, StrUtils, Math, lua_value, lua_interp, lua_args, lua_fmt;
+  SysUtils, StrUtils, Math, lua_value, lua_interp, lua_args, lua_fmt, lua_pack;
 
 procedure OpenStringLib(L: TLuaInterp);
 procedure OpenUtf8Lib(L: TLuaInterp);
@@ -962,6 +962,7 @@ begin
   L.Reg(T, 'gmatch', @StrGmatch);
   L.Reg(T, 'gsub', @StrGsub);
   L.Reg(T, 'format', @StrFormat);
+  RegisterPack(L, T);
   L.SetField(L.Globals, 'string', MkTable(T));
   M := L.NewTable;
   L.SetField(M, '__index', MkTable(T));

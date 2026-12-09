@@ -9,7 +9,7 @@ interface
 uses
   SysUtils, Classes, lua_value, lua_lexer, lua_interp;
 
-function CompileChunk(Interp: TLuaInterp; const Source: RawByteString; const ChunkName: string): TLClosure;
+function CompileChunk(Interp: TLuaInterp; const Source: RawByteString; const ChunkName: string; HasEnv: Boolean = False): TLClosure;
 
 implementation
 
@@ -21,6 +21,7 @@ type
     Vars: TList;              // active local variables (TVarInfo), innermost last
     ScopeMarks: TList;        // Vars.Count at each block start
     UpVars: TList;            // TVarInfo each upvalue stands for
+    EnvVar: TVarInfo;         // main chunk of load(..., env): its _ENV upvalue (index 0)
     NSlots: Integer;
     LoopDepth: Integer;
     constructor Create;
@@ -74,7 +75,7 @@ type
   public
     constructor Create(AIp: TLuaInterp; const Source: RawByteString; const AChunk: string);
     destructor Destroy; override;
-    function ParseMain: TLClosure;
+    function ParseMain(HasEnv: Boolean): TLClosure;
   end;
 
 constructor TFuncState.Create;
@@ -217,7 +218,11 @@ var
 begin
   Result := -1;
   V := nil;
-  if S.Parent = nil then Exit;
+  if S.Parent = nil then
+  begin
+    if (S.EnvVar <> nil) and (Name = '_ENV') then begin V := S.EnvVar; Result := 0; end;
+    Exit;
+  end;
   PV := FindLocal(S.Parent, Name);
   if PV <> nil then
   begin
@@ -277,6 +282,8 @@ var
   LE: TLocalExpr;
   UE: TUpExpr;
   GE: TGlobalExpr;
+  EnvE: TExpr;
+  IE: TIndexExpr;
 begin
   L := FindLocal(FS, Name);
   if L <> nil then
@@ -295,6 +302,24 @@ begin
     UE.Idx := U;
     UE.Name := Name;
     Result := UE;
+    Exit;
+  end;
+  if Name = '_ENV' then
+  begin
+    Result := TGlobalsExpr.Create;
+    Result.Line := ALine;
+    Exit;
+  end;
+  { a visible _ENV (a local, a parameter, or the upvalue of load's env argument) turns a global name into a field of it }
+  EnvE := NameExpr('_ENV', ALine);
+  if not (EnvE is TGlobalsExpr) then
+  begin
+    IE := TIndexExpr.Create;
+    IE.Line := ALine;
+    IE.Obj := EnvE;
+    IE.IsEnvField := True;
+    IE.Key := StrConst(Name, ALine);
+    Result := IE;
     Exit;
   end;
   GE := TGlobalExpr.Create;
@@ -1075,7 +1100,7 @@ begin
   Result := T;
 end;
 
-function TParser.ParseMain: TLClosure;
+function TParser.ParseMain(HasEnv: Boolean): TLClosure;
 var
   P: TFuncProto;
   NS: TFuncState;
@@ -1087,6 +1112,14 @@ begin
   P.IsVararg := True;
   NS := TFuncState.Create;
   NS.Proto := P;
+  if HasEnv then
+  begin
+    NS.EnvVar := TVarInfo.Create;
+    NS.EnvVar.Name := '_ENV';
+    SetLength(P.Ups, 1);
+    P.Ups[0].Name := '_ENV';
+    NS.UpVars.Add(NS.EnvVar);
+  end;
   FS := NS;
   try
     OpenScope;
@@ -1103,9 +1136,15 @@ begin
   Result.Proto := P;
   Result.Name := 'main chunk';
   Ip.Heap.Add(Result, 64);
+  if HasEnv then
+  begin
+    SetLength(Result.Ups, 1);
+    Result.Ups[0] := TLCell.Create;
+    Ip.Heap.Add(Result.Ups[0], 32);
+  end;
 end;
 
-function CompileChunk(Interp: TLuaInterp; const Source: RawByteString; const ChunkName: string): TLClosure;
+function CompileChunk(Interp: TLuaInterp; const Source: RawByteString; const ChunkName: string; HasEnv: Boolean): TLClosure;
 var
   P: TParser;
 begin
@@ -1114,7 +1153,7 @@ begin
   Interp.Heap.Pinning := True;        // constants of the code live as long as the code (which is never freed early)
   try
     P := TParser.Create(Interp, Source, ChunkName);
-    Result := P.ParseMain;
+    Result := P.ParseMain(HasEnv);
   finally
     Interp.Heap.Pinning := False;
     CurPool := nil;
