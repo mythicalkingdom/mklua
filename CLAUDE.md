@@ -67,7 +67,7 @@ S.RequestBreak;                      // from another thread
 ## Not done yet (in rough priority order)
 
 1. (done) Coroutines.
-2. (done) weak tables, `__gc`; weak tables; collecting abandoned coroutines.
+2. (done) weak tables, `__gc`, collecting abandoned coroutines.
 3. `os.execute/popen` (deliberately absent), `debug.getlocal/sethook` (stubs), assignment to `_ENV` itself (`_ENV = t`; reading it, `local _ENV`, parameters named `_ENV` and `load(..., env)` work), `goto` into nested blocks edge cases.
 4. Speed: fib(30) 0.4 s (real Lua 0.1 s). Remaining costs: argument/result arrays for native calls, `TCallExpr.EvalMulti` (vararg/multi-value calls), table allocation, `Tick` per call.
 
