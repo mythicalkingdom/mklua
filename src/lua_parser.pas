@@ -249,10 +249,24 @@ begin
 end;
 
 function TParser.StrConst(const S: RawByteString; ALine: Integer): TConstExpr;
+var
+  I: Integer;
 begin
   Result := TConstExpr.Create;
   Result.Line := ALine;
-  Result.V := Ip.NewStr(S);
+  if Ip.Interned = nil then
+  begin
+    Ip.Interned := TStringList.Create;
+    Ip.Interned.Sorted := True;
+    Ip.Interned.CaseSensitive := True;
+    Ip.Interned.Duplicates := dupIgnore;
+  end;
+  if Ip.Interned.Find(S, I) then Result.V := MkStrObj(TLStr(Ip.Interned.Objects[I]))
+  else
+  begin
+    Result.V := Ip.NewStr(S);
+    Ip.Interned.AddObject(S, TLStr(Result.V.P));
+  end;
 end;
 
 function TParser.NameExpr(const Name: string; ALine: Integer): TExpr;

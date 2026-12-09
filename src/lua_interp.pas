@@ -137,6 +137,7 @@ type
     NextFn: TLFunc;             // the 'next' function, recognised by generic for
     Params: TStringList;
     Pool: TList;                // syntax tree objects, freed with the interpreter
+    Interned: TStringList;      // string constants of compiled code, one object per distinct text (pointer-equal keys hit fast)
     CurFrame: TFrame;           // innermost active frame of the running flow of control (main flow or coroutine)
     Roots: TValArr;             // values the native Pascal code holds while it evaluates (see PushRoot)
     RootTop: Integer;
@@ -260,8 +261,8 @@ type
     IsMethod: Boolean;
     FastState: Byte;       // 0 unknown, 1 the fast path may apply, 2 never
     function Eval(F: TFrame): TValue; override;
-    function EvalFast(F: TFrame; Cl: TLClosure): TValue;
-    function EvalMultiWith(F: TFrame; const FV0: TValue; Have: Boolean): TValArr;
+    function EvalFast(F: TFrame; Cl: TLClosure; HasSelf: Boolean; const SelfV: TValue): TValue;
+    function EvalMultiWith(F: TFrame; const FV0, O0: TValue; Have: Boolean): TValArr;
     function IsMulti: Boolean; override;
     function EvalMulti(F: TFrame): TValArr; override;
     function Describe: string; override;
@@ -325,6 +326,7 @@ type
     Exprs: TExprList;
     CloseVar: TVarInfo;       // the <close> variable, if any
     function Exec(F: TFrame): TSig; override;
+    function ExecGeneral(F: TFrame): TSig;
   end;
 
   { local x <close> = ...; the rest of the block runs inside, then x's __close metamethod }
@@ -346,8 +348,11 @@ type
   public
     Targets: TExprList;
     Exprs: TExprList;
+    Mode: Byte;            // 0 unknown, 1 one local, 2 one upvalue, 3 anything else, 4 one table element
     procedure Store(F: TFrame; T: TExpr; const V: TValue; const O, K: TValue);
     function Exec(F: TFrame): TSig; override;
+    function ExecGeneral(F: TFrame): TSig;
+    function ExecIndex(F: TFrame): TSig;
   end;
 
   TIfStmt = class(TStmt)
@@ -496,6 +501,7 @@ var
 begin
   if Assigned(OnShutdown) then OnShutdown(Self);
   for I := 0 to PoolTop - 1 do FramePool[I].Free;
+  Interned.Free;
   OpenFiles.Free;
   for I := 0 to Pool.Count - 1 do TObject(Pool[I]).Free;
   Pool.Free;
@@ -508,7 +514,7 @@ function TLuaInterp.NewStr(const S: RawByteString): TValue;
 var
   O: TLStr;
 begin
-  O := TLStr.Create;
+  O := Heap.NewStrObj;
   O.S := S;
   Heap.Add(O, O.ByteSize);
   if (Heap.MaxBytes > 0) and (Heap.Bytes > HardLimit) then raise EMKLimit.Create('memory limit');
@@ -517,8 +523,7 @@ end;
 
 function TLuaInterp.NewTable: TLTable;
 begin
-  Result := TLTable.Create;
-  Result.Heap := Heap;
+  Result := Heap.NewTableObj;
   Heap.Add(Result, 96);
   if (Heap.MaxBytes > 0) and (Heap.Bytes > HardLimit) then raise EMKLimit.Create('memory limit');
 end;
@@ -1407,12 +1412,12 @@ end;
 { Fast path: a plain call of a Lua function that is not vararg, with a fixed number of arguments.  No argument array, no
   result array: the arguments are evaluated straight into the parameter slots of the callee's frame.  (No managed locals
   here, which keeps the function free of exception frames.) }
-function TCallExpr.EvalFast(F: TFrame; Cl: TLClosure): TValue;
+function TCallExpr.EvalFast(F: TFrame; Cl: TLClosure; HasSelf: Boolean; const SelfV: TValue): TValue;
 var
   Ip: TLuaInterp;
   NF: TFrame;
   P: TFuncProto;
-  I, N, NP: Integer;
+  I, N, NP, Off: Integer;
   V: TValue;
   Sig: TSig;
 begin
@@ -1421,12 +1426,18 @@ begin
   NF := Ip.AcquireFrame(Cl);
   N := Length(Args);
   NP := Length(P.Params);
+  Off := 0;
+  if HasSelf then
+  begin
+    Off := 1;
+    if NP > 0 then SetVar(NF, P.Params[0], SelfV);
+  end;
   for I := 0 to N - 1 do
   begin
     V := Args[I].Eval(F);
-    if I < NP then SetVar(NF, P.Params[I], V);
+    if Off + I < NP then SetVar(NF, P.Params[Off + I], V);
   end;
-  for I := N to NP - 1 do
+  for I := Off + N to NP - 1 do
     if P.Params[I].Captured then SetVar(NF, P.Params[I], NilValue);
   Ip.CurLine := Line;
   Sig := Ip.RunFrame(NF);
@@ -1445,22 +1456,43 @@ end;
 function TCallExpr.Eval(F: TFrame): TValue;
 var
   R: TValArr;
-  FV: TValue;
+  FV, O: TValue;
+  Ip: TLuaInterp;
+  Mark: Integer;
 begin
   if FastState = 0 then
   begin
-    if IsMethod or ((Length(Args) > 0) and Args[High(Args)].IsMulti) then FastState := 2 else FastState := 1;
+    if (Length(Args) > 0) and Args[High(Args)].IsMulti then FastState := 2 else FastState := 1;
   end;
   if FastState = 1 then
   begin
-    FV := Fn.Eval(F);
-    if (FV.K = vkFunc) and (TLFunc(FV.P).Native = nil) and not TLClosure(FV.P).Proto.IsVararg then
+    if IsMethod then
     begin
-      Result := EvalFast(F, TLClosure(FV.P));
-      Exit;
+      Ip := F.I;
+      O := Fn.Eval(F);
+      Mark := Ip.RootTop;
+      Ip.PushRoot(O);
+      Ip.CurLine := Line;
+      FV := Ip.Index(O, MethName, Fn);
+      Ip.RootTop := Mark;
+      if (FV.K = vkFunc) and (TLFunc(FV.P).Native = nil) and not TLClosure(FV.P).Proto.IsVararg then
+      begin
+        Result := EvalFast(F, TLClosure(FV.P), True, O);
+        Exit;
+      end;
+      R := EvalMultiWith(F, FV, O, True);
+    end
+    else
+    begin
+      FV := Fn.Eval(F);
+      if (FV.K = vkFunc) and (TLFunc(FV.P).Native = nil) and not TLClosure(FV.P).Proto.IsVararg then
+      begin
+        Result := EvalFast(F, TLClosure(FV.P), False, NilValue);
+        Exit;
+      end;
+      { the function expression was evaluated already: do not evaluate it twice }
+      R := EvalMultiWith(F, FV, NilValue, True);
     end;
-    { the function expression was evaluated already: do not evaluate it twice }
-    R := EvalMultiWith(F, FV, True);
   end
   else R := EvalMulti(F);
   if Length(R) > 0 then Result := R[0] else Result := NilValue;
@@ -1468,10 +1500,10 @@ end;
 
 function TCallExpr.EvalMulti(F: TFrame): TValArr;
 begin
-  Result := EvalMultiWith(F, NilValue, False);
+  Result := EvalMultiWith(F, NilValue, NilValue, False);
 end;
 
-function TCallExpr.EvalMultiWith(F: TFrame; const FV0: TValue; Have: Boolean): TValArr;
+function TCallExpr.EvalMultiWith(F: TFrame; const FV0, O0: TValue; Have: Boolean): TValArr;
 var
   FV, O: TValue;
   A: TValArr;
@@ -1483,10 +1515,14 @@ begin
   Mark := Ip.RootTop;
   if IsMethod then
   begin
-    O := Fn.Eval(F);
-    Ip.PushRoot(O);
-    Ip.CurLine := Line;
-    FV := Ip.Index(O, MethName, Fn);
+    if Have then begin O := O0; FV := FV0; Ip.PushRoot(O); end
+    else
+    begin
+      O := Fn.Eval(F);
+      Ip.PushRoot(O);
+      Ip.CurLine := Line;
+      FV := Ip.Index(O, MethName, Fn);
+    end;
     Off := 1;
   end
   else
@@ -1542,6 +1578,15 @@ begin
     else C.Ups[I] := F.Cl.Ups[D.Idx];
   end;
   Result := MkFunc(C);
+end;
+
+function ConcatFast(Ip: TLuaInterp; const A, B: TValue): TValue;
+var
+  SA, SB: RawByteString;
+begin
+  if A.K = vkStr then SA := TLStr(A.P).S else SA := IntToStr(A.I);
+  if B.K = vkStr then SB := TLStr(B.P).S else SB := IntToStr(B.I);
+  Result := Ip.NewStr(SA + SB);
 end;
 
 function TBinExpr.Eval(F: TFrame): TValue;
@@ -1604,7 +1649,9 @@ begin
   Ip := F.I;
   Ip.CurLine := Line;
   case Op of
-    OpConcat: Result := Ip.Concat(A, B, L, R);
+    OpConcat:
+      if (A.K in [vkStr, vkInt]) and (B.K in [vkStr, vkInt]) then Result := ConcatFast(Ip, A, B)
+      else Result := Ip.Concat(A, B, L, R);
     OpEq: Result := MkBool(Ip.ValuesEqual(A, B));
     OpNe: Result := MkBool(not Ip.ValuesEqual(A, B));
     OpLt: Result := MkBool(Ip.LessThan(A, B));
@@ -1677,13 +1724,21 @@ begin
   end;
 end;
 
+procedure AddMulti(F: TFrame; T: TLTable; var Idx: Int64; E: TExpr);
+var
+  Multi: TValArr;
+  J: Integer;
+begin
+  Multi := E.EvalMulti(F);
+  for J := 0 to Length(Multi) - 1 do begin T.SetInt(Idx, Multi[J]); Inc(Idx); end;
+end;
+
 function TTableExpr.Eval(F: TFrame): TValue;
 var
   T: TLTable;
   Mark: Integer;
-  I, J, N: Integer;
+  I, N: Integer;
   K, V: TValue;
-  Multi: TValArr;
   Idx: Int64;
 begin
   T := F.I.NewTable;
@@ -1703,8 +1758,7 @@ begin
     end
     else if (I = N - 1) and Items[I].Val.IsMulti then
     begin
-      Multi := Items[I].Val.EvalMulti(F);
-      for J := 0 to Length(Multi) - 1 do begin T.SetInt(Idx, Multi[J]); Inc(Idx); end;
+      AddMulti(F, T, Idx, Items[I].Val);
     end
     else
     begin
@@ -1759,19 +1813,22 @@ begin
 end;
 
 function TLocalStmt.Exec(F: TFrame): TSig;
+begin
+  if (Length(Vars) = 1) and (Length(Exprs) = 1) then
+  begin
+    SetVar(F, Vars[0], Exprs[0].Eval(F));
+    Result := sgNone;
+  end
+  else Result := ExecGeneral(F);
+end;
+
+function TLocalStmt.ExecGeneral(F: TFrame): TSig;
 var
-  I, NV, NE: Integer;
+  I, NV: Integer;
   V: TValue;
   Vals: TValArr;
 begin
   NV := Length(Vars);
-  NE := Length(Exprs);
-  if (NV = 1) and (NE = 1) then
-  begin
-    SetVar(F, Vars[0], Exprs[0].Eval(F));
-    Result := sgNone;
-    Exit;
-  end;
   Vals := EvalList(F, Exprs);
   for I := 0 to NV - 1 do
   begin
@@ -1865,6 +1922,67 @@ end;
 
 function TAssignStmt.Exec(F: TFrame): TSig;
 var
+  V: TValue;
+  Info: TVarInfo;
+begin
+  if Mode = 0 then
+  begin
+    Mode := 3;
+    if (Length(Targets) = 1) and (Length(Exprs) = 1) then
+    begin
+      if Targets[0] is TLocalExpr then Mode := 1
+      else if Targets[0] is TUpExpr then Mode := 2
+      else if Targets[0] is TIndexExpr then Mode := 4;
+    end;
+  end;
+  case Mode of
+    1:
+      begin
+        V := Exprs[0].Eval(F);
+        Info := TLocalExpr(Targets[0]).Info;
+        if Info.Captured then TLCell(F.Slots[Info.Slot].P).V := V else F.Slots[Info.Slot] := V;
+        Result := sgNone;
+      end;
+    2:
+      begin
+        V := Exprs[0].Eval(F);
+        F.Cl.Ups[TUpExpr(Targets[0]).Idx].V := V;
+        Result := sgNone;
+      end;
+    4: Result := ExecIndex(F);
+  else
+    Result := ExecGeneral(F);
+  end;
+end;
+
+{ t[k] = v with one target: the object and key stay in Pascal variables while the value is evaluated, so they are rooted
+  only when they are heap values (no managed locals here) }
+function TAssignStmt.ExecIndex(F: TFrame): TSig;
+var
+  Ip: TLuaInterp;
+  Os, Ks, V: TValue;
+  Mark: Integer;
+begin
+  Ip := F.I;
+  Mark := Ip.RootTop;
+  Os := TIndexExpr(Targets[0]).Obj.Eval(F);
+  Ip.PushRoot(Os);
+  Ks := TIndexExpr(Targets[0]).Key.Eval(F);
+  Ip.PushRoot(Ks);
+  V := Exprs[0].Eval(F);
+  if (Os.K = vkTable) and (TableOf(Os).Meta = nil) and (Ks.K = vkInt) then
+    TableOf(Os).SetInt(Ks.I, V)
+  else
+  begin
+    Ip.PushRoot(V);
+    Store(F, Targets[0], V, Os, Ks);
+  end;
+  Ip.RootTop := Mark;
+  Result := sgNone;
+end;
+
+function TAssignStmt.ExecGeneral(F: TFrame): TSig;
+var
   I, NT, Mark: Integer;
   Vals: TValArr;
   Os, Ks: TValArr;
@@ -1951,18 +2069,23 @@ begin
   Result := sgNone;
 end;
 
+procedure CheckForArgs(Ip: TLuaInterp; const A, B, C: TValue);
+var
+  X: TValue;
+begin
+  if not ToNumber(A, X) or (A.K = vkStr) then Ip.RuntimeError('bad ''for'' initial value (number expected, got ' + TypeName(A) + ')');
+  if not ToNumber(B, X) or (B.K = vkStr) then Ip.RuntimeError('bad ''for'' limit (number expected, got ' + TypeName(B) + ')');
+  if not ToNumber(C, X) or (C.K = vkStr) then Ip.RuntimeError('bad ''for'' step (number expected, got ' + TypeName(C) + ')');
+end;
+
 function TNumForStmt.Exec(F: TFrame): TSig;
 var
-  A, B, C, X: TValue;
+  A, B, C: TValue;
   Ip: TLuaInterp;
   I0, Lim, St: Int64;
   Cnt: QWord;
   FI, FL, FS: Double;
   V: TValue;
-  procedure SetLoopVar(const NV: TValue);
-  begin
-    SetVar(F, Var_, NV);
-  end;
 begin
   Ip := F.I;
   Result := sgNone;
@@ -1970,9 +2093,7 @@ begin
   B := Stop.Eval(F);
   if Step <> nil then C := Step.Eval(F) else C := MkInt(1);
   Ip.CurLine := Line;
-  if not ToNumber(A, X) or (A.K = vkStr) then Ip.RuntimeError('bad ''for'' initial value (number expected, got ' + TypeName(A) + ')');
-  if not ToNumber(B, X) or (B.K = vkStr) then Ip.RuntimeError('bad ''for'' limit (number expected, got ' + TypeName(B) + ')');
-  if not ToNumber(C, X) or (C.K = vkStr) then Ip.RuntimeError('bad ''for'' step (number expected, got ' + TypeName(C) + ')');
+  if not ((A.K in [vkInt, vkFloat]) and (B.K in [vkInt, vkFloat]) and (C.K in [vkInt, vkFloat])) then CheckForArgs(Ip, A, B, C);
   if (A.K = vkInt) and (C.K = vkInt) then
   begin
     I0 := A.I; St := C.I;
@@ -2000,7 +2121,7 @@ begin
     while True do
     begin
       Ip.Tick;
-      SetLoopVar(MkInt(I0));
+      SetVar(F, Var_, MkInt(I0));
       Result := Body.Exec(F);
       if Result = sgBreak then begin Result := sgNone; Exit; end;
       if Result <> sgNone then Exit;
@@ -2017,7 +2138,7 @@ begin
   begin
     Ip.Tick;
     V := MkFloat(FI);
-    SetLoopVar(V);
+    SetVar(F, Var_, V);
     Result := Body.Exec(F);
     if Result = sgBreak then begin Result := sgNone; Exit; end;
     if Result <> sgNone then Exit;

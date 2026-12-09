@@ -60,8 +60,14 @@ S.RequestBreak;                      // from another thread
 1. (done) Coroutines.
 2. `__gc`; weak tables; collecting abandoned coroutines.
 3. `string.pack/unpack`, `os.execute/popen` (deliberately absent), `debug` library, `_ENV`, `load` with an env argument.
-4. Speed: calls allocate argument arrays and a frame object (fib(30) takes about 1.2 s); specialised nodes for common cases would help.
-5. Integer for-loop and `%`/`//` fast paths exist; other operators go through `TLuaInterp.Arith`.
+4. Speed: fib(30) 0.4 s (real Lua 0.1 s). Remaining costs: argument/result arrays for native calls, `TCallExpr.EvalMulti` (vararg/multi-value calls), table allocation, `Tick` per call.
+
+## Speed rules (the evaluator is hot code)
+
+- A function with a managed local (dynamic array, string, record containing them) gets an implicit try/finally (setjmp) on **every** call. Keep hot nodes (`TBinExpr.Eval`, `TAssignStmt.Exec`, `TLocalStmt.Exec`, `TCallExpr.EvalFast`, `TNumForStmt.Exec`, `TTableExpr.Eval`) free of them and push the slow cases into separate procedures (`ExecGeneral`, `ConcatFast`, `CheckForArgs`, `AddMulti`).
+- Calls: `AcquireFrame` / `RunFrame` split. `TCallExpr.EvalFast` (plain or method call of a non-vararg Lua function without a multi-value last argument) evaluates the arguments straight into the callee's parameter slots; `return e` with one value uses `F.RetV`/`RetSingle` instead of an array. Frames are pooled (`FramePool`).
+- There is no `try/finally` in `CallClosure`: a Lua error leaves `Depth, CurFrame, RootTop, CurProto` as they were at the throw, and **whoever catches it must call `Interp.Unwind(...)`** (pcall, xpcall, `TCloseStmt`, end of a coroutine thread or session).
+- Dead tables and strings go to small pools in `TLuaHeap` (`NewTableObj`, `NewStrObj`) instead of the FPC heap; string constants of compiled code are interned (`Interp.Interned`) so table lookups usually hit by pointer.
 
 ## `<close>`
 

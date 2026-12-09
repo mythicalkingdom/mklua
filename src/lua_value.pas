@@ -73,6 +73,7 @@ type
     Heap: TLuaHeap;       // charged for the memory the table grows by
     IsUD: Boolean;        // a userdata: a table that scripts cannot index directly (type() says 'userdata')
     UData: TObject;       // owned by the host side (freed with the table)
+    procedure Reset;          // back to an empty plain table (for reuse)
     destructor Destroy; override;
     function ByteSize: Integer; override;
     procedure MarkChildren(H: TLuaHeap); override;
@@ -113,6 +114,7 @@ type
     FPinned: TList;
     FMarkStack: TList;
     FGraveyard: TList;
+    FTabPool, FStrPool: TList;     // dead tables and strings kept for reuse: the FPC heap is slow for many small objects
   public
     Bytes: Int64;
     MaxBytes: Int64;      // 0 = no limit
@@ -123,6 +125,8 @@ type
     constructor Create;
     destructor Destroy; override;
     procedure Add(O: TLObj; Size: Integer);
+    function NewTableObj: TLTable;
+    function NewStrObj: TLStr;
     procedure Pin(O: TLObj);
     procedure MarkObj(O: TLObj); inline;
     procedure MarkValue(const V: TValue); inline;
@@ -975,6 +979,8 @@ begin
   FPinned := TList.Create;
   FMarkStack := TList.Create;
   FGraveyard := TList.Create;
+  FTabPool := TList.Create;
+  FStrPool := TList.Create;
   NextGC := 4 * 1024 * 1024;
 end;
 
@@ -985,6 +991,10 @@ begin
   for I := 0 to FObjs.Count - 1 do TLObj(FObjs[I]).Release;
   for I := 0 to FObjs.Count - 1 do TObject(FObjs[I]).Free;
   for I := 0 to FGraveyard.Count - 1 do TObject(FGraveyard[I]).Free;
+  for I := 0 to FTabPool.Count - 1 do TObject(FTabPool[I]).Free;
+  for I := 0 to FStrPool.Count - 1 do TObject(FStrPool[I]).Free;
+  FTabPool.Free;
+  FStrPool.Free;
   FObjs.Free;
   FPinned.Free;
   FMarkStack.Free;
@@ -997,6 +1007,43 @@ begin
   FObjs.Add(O);
   Inc(Bytes, Size);
   if Pinning then Pin(O);
+end;
+
+function TLuaHeap.NewTableObj: TLTable;
+begin
+  if FTabPool.Count > 0 then
+  begin
+    Result := TLTable(FTabPool[FTabPool.Count - 1]);
+    FTabPool.Count := FTabPool.Count - 1;
+  end
+  else Result := TLTable.Create;
+  Result.Heap := Self;
+end;
+
+function TLuaHeap.NewStrObj: TLStr;
+begin
+  if FStrPool.Count > 0 then
+  begin
+    Result := TLStr(FStrPool[FStrPool.Count - 1]);
+    FStrPool.Count := FStrPool.Count - 1;
+  end
+  else Result := TLStr.Create;
+end;
+
+procedure TLTable.Reset;
+begin
+  Meta := nil;
+  UData := nil;
+  IsUD := False;
+  FCount := 0;
+  FUsed := 0;
+  if System.Length(FArr) > 64 then SetLength(FArr, 0);
+  if System.Length(FKeys) > 64 then begin SetLength(FKeys, 0); SetLength(FVals, 0); end
+  else if System.Length(FKeys) > 0 then
+  begin
+    FillChar(FKeys[0], System.Length(FKeys) * SizeOf(TValue), 0);     // vkNil = 0
+    FillChar(FVals[0], System.Length(FVals) * SizeOf(TValue), 0);
+  end;
 end;
 
 procedure TLuaHeap.Pin(O: TLObj);
@@ -1064,6 +1111,19 @@ begin
     begin
       O.Release;
       if Stress then begin O.Poison; FGraveyard.Add(O); end
+      else if (O.ClassType = TLTable) and not TLTable(O).IsUD and (FTabPool.Count < 16384) then
+      begin
+        TLTable(O).Reset;
+        O.Pinned := False;
+        FTabPool.Add(O);
+      end
+      else if (O.ClassType = TLStr) and (FStrPool.Count < 16384) then
+      begin
+        TLStr(O).S := '';
+        TLStr(O).H := 0;
+        O.Pinned := False;
+        FStrPool.Add(O);
+      end
       else O.Free;
     end;
   end;
