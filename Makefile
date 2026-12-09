@@ -4,7 +4,12 @@
 FPC     ?= fpc
 MKFPC   ?= $(CURDIR)/../mk-fpc/src
 HOSTREG ?= $(CURDIR)/../mkhostreg-fpc/src
-FLAGS   = -Mobjfpc -Sh -O2 -vewn -Fu$(CURDIR)/src -Fu$(HOSTREG) -FU$(CURDIR)/build -FE$(CURDIR)/bin
+# Range checks (-Cr) are ON: the interpreter runs hostile or buggy scripts, and a bad index should be an error, not a corrupted heap.  Stack checks (-Ct) too, but only in the build
+# without threads (NTCHECKS): in the threaded build the script runs on a thread whose stack FPC's check does not know (a false EStackOverflow).  Checks cost about 2x on
+# arithmetic-heavy scripts.  make CHECKS= NTCHECKS= builds without them (do not do that for a host that runs other people's scripts).
+CHECKS  ?= -Cr
+NTCHECKS ?= -Cr -Ct
+FLAGS   = -Mobjfpc -Sh -O2 -vewn $(CHECKS) -Fu$(CURDIR)/src -Fu$(HOSTREG) -FU$(CURDIR)/build -FE$(CURDIR)/bin
 SRC     = $(wildcard src/*.pas src/*.inc)
 
 all: bin/mkluarun bin/runtests bin/test_api
@@ -30,7 +35,7 @@ refresh:
 	@for f in $(COPIES); do cp $(MKFPC)/$$f src/$$f; done; echo "refreshed from $(MKFPC)"
 
 # The build without threads (for a host that does not use cthreads): coroutines are absent, depth is capped at 2000.
-NTFLAGS = -Mobjfpc -Sh -O2 -vewn -dMKLUA_NOTHREADS -Fu$(CURDIR)/src -Fu$(HOSTREG) -FU$(CURDIR)/build/nt -FE$(CURDIR)/bin/nt
+NTFLAGS = -Mobjfpc -Sh -O2 -vewn $(NTCHECKS) -dMKLUA_NOTHREADS -Fu$(CURDIR)/src -Fu$(HOSTREG) -FU$(CURDIR)/build/nt -FE$(CURDIR)/bin/nt
 
 nothreads: $(SRC)
 	mkdir -p build/nt bin/nt

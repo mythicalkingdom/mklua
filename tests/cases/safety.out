@@ -1,0 +1,17 @@
+nil	[string "(((((((((((((((((((((((((((((((((((((..."]:1: chunk has too many syntax levels near '('
+nil	[string "return {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{..."]:1: chunk has too many syntax levels near '{'
+nil	[string "x = - - - - - - - - - - - - - - - - -..."]:1: chunk has too many syntax levels near '-'
+nil	[string "do do do do do do do do do do do do d..."]:1: chunk has too many syntax levels near 'do'
+1
+false	bad argument #4 to 'move' (destination wrap around)
+false	bad argument #3 to 'move' (too many elements to move)
+1,1,2,3
+2,3,3
+false	field out-of-bound
+false	time result cannot be represented in this installation
+false	date result cannot be represented in this installation
+false	date result cannot be represented in this installation
+1970-01-02
+2	bbb	3
+nil	[string "return 1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+..."]:1: chunk has too many syntax levels near '+'
+4001

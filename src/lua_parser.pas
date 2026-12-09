@@ -13,6 +13,11 @@ function CompileChunk(Interp: TLuaInterp; const Source: RawByteString; const Chu
 
 implementation
 
+const
+  MaxChain = 5000;         // operators in a row at one level (a+b+c+...): left-leaning trees are evaluated and freed recursively; 20000 still fits 8 MB, 50000 does not
+  MaxSyntaxLevels = 200;   // nested blocks and sub-expressions (real Lua: 200 C levels); deeper source would overflow the stack of the parser
+
+
 type
   TFuncState = class
   public
@@ -37,6 +42,8 @@ type
     HaveAhead: Boolean;
     Chunk: string;
     FS: TFuncState;
+    Nest: Integer;                       // syntax nesting (blocks, expressions); the parser recurses, so it is limited like real Lua's 200 levels
+    procedure Enter;
     procedure Advance;
     function PeekTok: TToken;
     procedure ErrAt(const Msg: string; ALine: Integer);
@@ -340,12 +347,19 @@ begin
     if Tok.Kind = Closing[I] then begin Result := True; Exit; end;
 end;
 
+procedure TParser.Enter;
+begin
+  Inc(Nest);
+  if Nest > MaxSyntaxLevels then ErrNear('chunk has too many syntax levels');
+end;
+
 function TParser.ParseBlock(Closing: array of TTok): TBlockStmt;
 var
   S: TStmt;
   CS: TCloseStmt;
   N: Integer;
 begin
+  Enter;
   Result := TBlockStmt.Create;
   Result.Line := Tok.Line;
   while not (BlockOrEnd(Closing) or (Tok.Kind = tkEOF)) do
@@ -375,6 +389,7 @@ begin
       if S is TCloseStmt then Break;
     end;
   end;
+  Dec(Nest);
 end;
 
 function TParser.ParseStatement(Blk: TBlockStmt): TStmt;
@@ -827,6 +842,7 @@ end;
 
 function TParser.ParseExpr(Limit: Integer): TExpr;
 var
+  Chain: Integer;
   I, L: Integer;
   Found: Boolean;
   B: TBinExpr;
@@ -838,6 +854,8 @@ var
   UOp: Integer;
   Info: TBinInfo;
 begin
+  Enter;
+  Chain := 0;
   L := Tok.Line;
   UOp := -1;
   case Tok.Kind of
@@ -879,6 +897,8 @@ begin
     for I := 0 to High(BinOps) do
       if BinOps[I].Tok = Tok.Kind then begin Info := BinOps[I]; Found := True; Break; end;
     if not Found or (Info.Left <= Limit) then Break;
+    Inc(Chain);
+    if Chain > MaxChain then ErrNear('chunk has too many syntax levels');
     Op := Info.Op;
     L := Tok.Line;
     Advance;
@@ -902,6 +922,7 @@ begin
       Result := B;
     end;
   end;
+  Dec(Nest);
 end;
 
 function TParser.ParseSimple: TExpr;
@@ -980,14 +1001,18 @@ end;
 
 function TParser.ParseSuffixed: TExpr;
 var
+  Chain: Integer;
   L: Integer;
   IE: TIndexExpr;
   K: TExpr;
   Nm: string;
 begin
   Result := ParsePrimary;
+  Chain := 0;
   while True do
   begin
+    Inc(Chain);
+    if Chain > MaxChain then ErrNear('chunk has too many syntax levels');   // a.b.c.d... and f()()(): the same recursion as a+b+c
     L := Tok.Line;
     case Tok.Kind of
       tkDot:

@@ -30,6 +30,7 @@ type
     CapInit: array[0..MaxCaptures - 1] of Integer;
     CapLen: array[0..MaxCaptures - 1] of Integer;
     Depth: Integer;
+    Calls: Integer;
     procedure Err(const Msg: string);
     function ClassEnd(P: Integer): Integer;
     function MatchClass(C: Byte; Cl: Byte): Boolean;
@@ -269,6 +270,9 @@ var
 begin
   Inc(Depth);
   if Depth > MaxMatchDepth * 50 then Err('pattern too complex');
+  { backtracking can run for hours inside one native call: keep it interruptible (step and time limits, Ctrl-C, the caller hanging up) }
+  Inc(Calls);
+  if (Calls and 4095) = 0 then L.CheckLimits;
   try
     while True do
     begin

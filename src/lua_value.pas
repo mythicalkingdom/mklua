@@ -557,6 +557,8 @@ end;
 
 { ---------------- strings ---------------- }
 
+{ FNV-1a: the multiplication wraps on purpose, so range and overflow checks are off here }
+{$PUSH}{$R-}{$Q-}
 function TLStr.Hash: Cardinal;
 var
   I: Integer;
@@ -571,6 +573,7 @@ begin
   end;
   Result := H;
 end;
+{$POP}
 
 { ---------------- collector support ---------------- }
 

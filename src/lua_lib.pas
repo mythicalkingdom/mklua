@@ -599,10 +599,21 @@ begin
   if Arg(A, 4).K = vkNil then T2 := A1 else T2 := CheckTable(L, A, 4, 'move');
   if E >= F then
   begin
+    { the checks of real Lua: no wrap-around of the element count or of the destination }
+    if not ((F > 0) or (E < High(Int64) + F)) then L.RuntimeError('bad argument #3 to ''move'' (too many elements to move)');
+    if T > High(Int64) - (E - F + 1) + 1 then L.RuntimeError('bad argument #4 to ''move'' (destination wrap around)');
     if (T > E) or (T <= F) or (T2 <> A1) then
-      for I := 0 to E - F do T2.SetInt(T + I, A1.GetInt(F + I))
+      for I := 0 to E - F do
+      begin
+        if (I and 4095) = 4095 then TLuaInterp(L).CheckLimits;   { a long move must stay interruptible (-T, Ctrl-C) }
+        T2.SetInt(T + I, A1.GetInt(F + I));
+      end
     else
-      for I := E - F downto 0 do T2.SetInt(T + I, A1.GetInt(F + I));
+      for I := E - F downto 0 do
+      begin
+        if (I and 4095) = 4095 then TLuaInterp(L).CheckLimits;
+        T2.SetInt(T + I, A1.GetInt(F + I));
+      end;
   end;
   Result := [MkTable(T2)];
 end;
@@ -960,9 +971,13 @@ begin
   T := CheckTable(L, A, 0, 'time');
   Y := Fld('year', 0, True); Mo := Fld('month', 0, True); D := Fld('day', 0, True);
   H := Fld('hour', 12, False); Mi := Fld('min', 0, False); S := Fld('sec', 0, False);
+  { real Lua wants every field to fit a C int; EncodeDate wants a year 1..9999 }
+  if (Abs(Y) > MaxInt) or (Abs(Mo) > MaxInt) or (Abs(D) > MaxInt) or (Abs(H) > MaxInt) or (Abs(Mi) > MaxInt) or (Abs(S) > MaxInt) then
+    L.RuntimeError('field out-of-bound');
   { normalise months, then add days/hours as offsets }
   Y := Y + (Mo - 1) div 12; Mo := (Mo - 1) mod 12;
   if Mo < 0 then begin Mo := Mo + 12; Dec(Y); end;
+  if (Y < 1) or (Y > 9999) then L.RuntimeError('time result cannot be represented in this installation');
   DT := EncodeDate(Y, Mo + 1, 1) + (D - 1) + (H * 3600 + Mi * 60 + S) / 86400.0;
   U := Round((DT - EncodeDate(1970, 1, 1)) * 86400.0) - MKLocalUtcOffset * 60;
   Result := [MkInt(U)];
@@ -1003,6 +1018,8 @@ begin
   if Arg(A, 1).K = vkNil then T := MKUnixTime else T := CheckInt(L, A, 1, 'date');
   Utc := (Fmt <> '') and (Fmt[1] = '!');
   if Utc then Delete(Fmt, 1, 1);
+  { years 1..9999 only (TDateTime); real Lua says the same for a time it cannot represent }
+  if (T < -62135596800 + 86400) or (T > 253402300799 - 86400) then L.RuntimeError('date result cannot be represented in this installation');
   DT := EncodeDate(1970, 1, 1) + T / 86400.0;
   if not Utc then DT := DT + MKLocalUtcOffset / 1440.0;
   DecodeDate(DT, Y, Mo, D);
@@ -1440,6 +1457,8 @@ var
   I: Integer;
 begin
   Fn := Ip.NewNative('lines_iter', @LinesIter);
+  { io.lines() has no arguments, so First can be one past the end: Vals needs its two fixed slots anyway (this was a one-element heap overflow) }
+  if First > Length(A) then First := Length(A);
   SetLength(Fn.Vals, 2 + Length(A) - First);
   Fn.Vals[0] := Fv;
   Fn.Vals[1] := MkBool(CloseAtEof);

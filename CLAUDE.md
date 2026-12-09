@@ -73,6 +73,36 @@ S.RequestBreak;                      // from another thread
 3. `os.execute/popen` (deliberately absent), `debug.getlocal/sethook` (stubs), assignment to `_ENV` itself (`_ENV = t`; reading it, `local _ENV`, parameters named `_ENV` and `load(..., env)` work), `goto` into nested blocks edge cases.
 4. Speed: fib(30) 0.4 s (real Lua 0.1 s). Remaining costs: argument/result arrays for native calls, `TCallExpr.EvalMulti` (vararg/multi-value calls), table allocation, `Tick` per call.
 
+## Safety review (2026-12-08, done from the mk-fpc session while integrating MKLua into MK)
+
+MK runs MKLua inside the BBS (menu command 177, extensions, `mk -x`), so a script that is buggy or hostile must end with an error, never corrupt memory, crash `mk` or run past its limits.
+A review with range checks on (`-Cr`) and a hostile test battery (79 one-line cases: huge `rep`/`unpack`/`format`/`pack` arguments, malformed patterns, `load` of deep nesting, `table.move`, `os.date`/`os.time`
+extremes, metamethod loops, `debug.*` with silly arguments, ...) found these, **all now fixed here**:
+
+1. **`io.lines()` without arguments wrote one element past the end** of `Fn.Vals` (`MakeLines`, `lua_lib.pas`: `First` can be `Length(A) + 1`). A heap overflow in a normal build; a range error with `-Cr`.
+2. **The parser recursed without limit**: `load(("("):rep(100000))` or 50000 nested `{` segfaulted the process. Now `TParser.Enter` counts nested blocks and sub-expressions (`MaxSyntaxLevels` = 200, real Lua's limit) and
+   `ParseExpr` / `ParseSuffixed` cap operator chains and `a.b.c` / `f()()` chains at `MaxChain` = 5000 (a left-leaning tree is evaluated and freed recursively; 20000 still fitted 8 MB, 50000 did not).
+   The message is real Lua's: "chunk has too many syntax levels". `Nest` is decremented at the end of the function, not in a `finally`: after an error the parser is thrown away.
+3. **Long native loops ignored the limits**: `table.move({}, 1, math.maxinteger, 2)` and a backtracking pattern (`("a"):rep(5000):find(("a?"):rep(5000) .. ("a"):rep(5000))`) ran until the process was killed;
+   `-T`/`MaxTimeMs`, `MaxSteps`, Ctrl-C and "caller hung up" are only looked at between Lua steps (`Tick` every 2048). Now `TbMove` and `TMatcher.DoMatch` call `Interp.CheckLimits` every 4096 iterations / calls.
+   If you add another native function that can loop long (or recurse a lot) on input it is given, do the same.
+4. **`table.move` lacked real Lua's argument checks** ("too many elements to move", "destination wrap around"); added, with the messages of real Lua.
+5. **`os.time` / `os.date` with out-of-range values** raised an `ERangeError` / `EConvertError` ("internal error", uncatchable by pcall) or gave garbage in a normal build; now ordinary Lua errors
+   ("field out-of-bound", "time result cannot be represented in this installation", "date result cannot be represented in this installation"; years 1..9999 only because of `TDateTime`).
+6. **`TLStr.Hash`** (FNV) multiplies and wraps on purpose: it has `{$R-}{$Q-}` now, which is what lets the rest be compiled with range checks.
+
+**Build flags.** The Makefile now compiles with `-Cr` (range checks) always, and with `-Ct` (stack checks: a stack overflow becomes an `EStackOverflow` that the session reports as "internal error" instead of a segfault)
+in the **no-threads build only** (`NTCHECKS`). In the threaded build `-Ct` gave a false `EStackOverflow` in `tests/cases/closures` (the script runs on a thread whose stack FPC's check does not know).
+`make CHECKS= NTCHECKS=` turns them off. Cost measured on this machine, `fib(30)`: 0.32 s unchecked, 0.63 s with `-Cr`, 0.91 s with `-Cr -Ct -CR -Co`; string and pattern work +30..60%. **Do not add `-Co`** (overflow checks):
+Lua integer arithmetic wraps by design. mk-fpc's `build.sh` compiles the Lua units with `-Cr -Ct` as well.
+
+**Tests added:** `tests/cases/safety.lua/.out` (parser limits, `table.move`, `os.time`/`os.date`; the `.out` is ours, real Lua words some of these differently, so do not expect `difftest.sh safety` to be clean),
+and two checks in `tests/test_api.pas` ("time limit inside a pattern match", "time limit inside table.move": `MaxTimeMs` must stop them within seconds).
+
+**Still true / not done:** the standalone `mkluarun` has no limits unless asked, so `s = s .. s` in it eats memory until the OS kills it (the host sets `MaxBytes`; MK uses 48 MB). There is no wall-clock watchdog
+for a native call that is not in a loop we know about; if one is found, give it a `CheckLimits` call the way `TbMove` has. A hard stack overflow in an unforeseen recursion is now an "internal error" in the no-threads build, but still
+a segfault in the threaded one.
+
 ## Speed rules (the evaluator is hot code)
 
 - A function with a managed local (dynamic array, string, record containing them) gets an implicit try/finally (setjmp) on **every** call. Keep hot nodes (`TBinExpr.Eval`, `TAssignStmt.Exec`, `TLocalStmt.Exec`, `TCallExpr.EvalFast`, `TNumForStmt.Exec`, `TTableExpr.Eval`) free of them and push the slow cases into separate procedures (`ExecGeneral`, `ConcatFast`, `CheckForArgs`, `AddMulti`).

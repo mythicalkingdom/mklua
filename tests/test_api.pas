@@ -125,6 +125,14 @@ begin
   T0 := MKTicks;
   R := Exec('local n = 0 while true do n = n + 1 end', Out_, L, Msg);
   Check((R = rrLimit) and (MKTicks - T0 < 3000), 'time limit');
+  { long native calls must stay interruptible: a backtracking pattern and a huge table.move used to run on until the process was killed }
+  L := DefLimits; L.MaxTimeMs := 300;
+  T0 := MKTicks;
+  R := Exec('print(("a"):rep(5000):find(("a?"):rep(5000) .. ("a"):rep(5000)))', Out_, L, Msg);
+  Check((R = rrLimit) and (MKTicks - T0 < 5000), 'time limit inside a pattern match');
+  T0 := MKTicks;
+  R := Exec('table.move({}, 1, 1 << 40, 1 << 41)', Out_, L, Msg);
+  Check((R = rrLimit) and (MKTicks - T0 < 5000), 'time limit inside table.move');
   { output limit }
   L := DefLimits; L.MaxOutput := 100;
   R := Exec('for i = 1, 1000 do print("0123456789") end', Out_, L, Msg);
