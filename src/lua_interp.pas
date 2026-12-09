@@ -29,6 +29,8 @@ type
     MaxDepth: Integer;      // nested calls (a Lua error "stack overflow", catchable)
     MaxBytes: Int64;        // heap allocated by the script; 0 = no limit
     MaxCoDepth: Integer;    // nested calls inside one coroutine (its thread has a small stack); 0 = default 400
+    MaxFileBytes: Int64;    // size of a file a script writes (io), also the largest it may open; 0 = no limit
+    MaxOpenFiles: Integer;  // files open at once (io.open, io.lines); 0 = no limit
   end;
 
   TLuaInterp = class;
@@ -144,6 +146,8 @@ type
     GCHook: procedure(L: TLuaInterp);   // marks the roots that belong to other flows (coroutines)
     GCCount: Integer;
     Finalizing: Boolean;
+    OnYield: TThreadMethod;     // called every few thousand steps (and while a script waits), on the thread that runs the script
+    IoErrno: Integer;           // the errno of the last failed file write (9 bad descriptor, 27 file too large)
     ScreenW, ScreenH: Integer;  // reported by term.size (the harness has no way to ask)
     CoState: TObject;           // coroutine bookkeeping of lua_co (the running coroutine, all coroutines)
     OnShutdown: procedure(L: TLuaInterp);
@@ -581,6 +585,7 @@ begin
   if InterlockedExchange(BreakFlag, 0) <> 0 then raise EMKBreak.Create('interrupted');
   if (Limits.MaxSteps > 0) and (Ticks > Limits.MaxSteps) then raise EMKLimit.Create('step limit');
   if (Limits.MaxTimeMs > 0) and (MKTicks - StartMs - WaitMs > Limits.MaxTimeMs) then raise EMKLimit.Create('time limit');
+  if Assigned(OnYield) then OnYield();
 end;
 
 function TLuaInterp.HardLimit: Int64;

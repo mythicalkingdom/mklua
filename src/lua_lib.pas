@@ -1297,8 +1297,15 @@ begin
       2, 3: Ip.Out(S);
       0:
         begin
-          if not F.CanWrite then begin Result := False; Continue; end;
+          if not F.CanWrite then begin Ip.IoErrno := 9; Result := False; Continue; end;
           if F.Append then F.Pos := Length(F.Data);
+          if (Ip.Limits.MaxFileBytes > 0) and (Int64(F.Pos) + Length(S) > Ip.Limits.MaxFileBytes) and
+             (Int64(F.Pos) + Length(S) > Length(F.Data)) then
+          begin
+            Ip.IoErrno := 27;                // File too large
+            Result := False;
+            Continue;
+          end;
           if F.Pos >= Length(F.Data) then F.Data := F.Data + S
           else
           begin
@@ -1336,7 +1343,9 @@ var
   F: TLFile;
 begin
   F := GetFile(L, A, 0, 'write');
+  TLuaInterp(L).IoErrno := 9;
   if WriteValues(L, F, A, 1, 'write') then Result := [A[0]]
+  else if TLuaInterp(L).IoErrno = 27 then Result := [NilValue, L.NewStr('File too large'), MkInt(27)]
   else Result := [NilValue, L.NewStr('Bad file descriptor'), MkInt(9)];
 end;
 
@@ -1444,6 +1453,16 @@ begin
   Result := MakeLines(TLuaInterp(L), A[0], False, A, 1);
 end;
 
+function CountOpenFiles(Ip: TLuaInterp): Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  if Ip.OpenFiles = nil then Exit;
+  for I := 0 to Ip.OpenFiles.Count - 1 do
+    if (TLFile(Ip.OpenFiles[I]).Kind = 0) and not TLFile(Ip.OpenFiles[I]).Closed then Inc(Result);
+end;
+
 function OpenFile(Ip: TLuaInterp; const Name, Mode: string; out Err: string; out Errno: Integer): TValue;
 var
   F: TLFile;
@@ -1454,6 +1473,12 @@ begin
   Errno := 22;
   M := StringReplace(Mode, 'b', '', [rfReplaceAll]);
   Plus := Pos('+', M) > 0;
+  if (Ip.Limits.MaxOpenFiles > 0) and (CountOpenFiles(Ip) >= Ip.Limits.MaxOpenFiles) then
+  begin
+    Err := Name + ': Too many open files';
+    Errno := 24;
+    Exit;
+  end;
   F := TLFile.Create;
   F.Name := Name;
   F.Files := Ip.Files;
@@ -1484,6 +1509,13 @@ begin
     end;
   except
     on E: EMKFile do begin Err := Name + ': ' + ErrnoText(E.Code); Errno := ErrnoOf(E.Code); F.Free; Exit; end;
+  end;
+  if (Ip.Limits.MaxFileBytes > 0) and (Length(F.Data) > Ip.Limits.MaxFileBytes) then
+  begin
+    Err := Name + ': File too large';
+    Errno := 27;
+    F.Free;
+    Exit;
   end;
   Result := NewFileValue(Ip, F);
 end;

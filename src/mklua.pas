@@ -38,7 +38,12 @@ type
     FExitCode: Integer;
     FLastError: string;
     FScriptName: string;
+    FReport: Boolean;
+    procedure ReportResult;
+    function GetOnYield: TThreadMethod;
+    procedure SetOnYield(Value: TThreadMethod);
     procedure RunBody;
+    function GetParams: TStringList;
     function GetLimits: TLuaLimits;
     procedure SetLimits(const L: TLuaLimits);
   public
@@ -54,6 +59,13 @@ type
     property ExitCode: Integer read FExitCode;
     property LastError: string read FLastError;       // the compile error or the run-time error text
     property Interp: TLuaInterp read FInterp;
+    { the arguments of the script: arg[1..n] and the varargs of the main chunk }
+    property Params: TStringList read GetParams;
+    { called every few thousand steps, and while the script waits (term.sleep, term.getkey), on the thread that runs it: the host
+      checks Ctrl-C, carrier and idle time there and calls RequestBreak }
+    property OnYield: TThreadMethod read GetOnYield write SetOnYield;
+    { write a run-time error, a limit or an interrupt to the terminal when Run ends (as mkpascal does); off: LastError only }
+    property ReportErrors: Boolean read FReport write FReport;
   end;
 
 implementation
@@ -107,6 +119,30 @@ begin
     on E: EMKFile do begin FLastError := 'cannot open ' + FileName; Result := False; Exit; end;
   end;
   Result := LoadSource(Src, FileName);
+end;
+
+function TLuaSession.GetParams: TStringList;
+begin
+  Result := FInterp.Params;
+end;
+
+function TLuaSession.GetOnYield: TThreadMethod;
+begin
+  Result := FInterp.OnYield;
+end;
+
+procedure TLuaSession.SetOnYield(Value: TThreadMethod);
+begin
+  FInterp.OnYield := Value;
+end;
+
+procedure TLuaSession.ReportResult;
+begin
+  case FResult of
+    rrError: FInterp.Term.Write(#13#10 + FLastError + #13#10);
+    rrLimit: FInterp.Term.Write(#13#10'Limit reached: ' + FLastError + #13#10);
+    rrBreak: FInterp.Term.Write(#13#10'Program interrupted.'#13#10);
+  end;
 end;
 
 procedure TLuaSession.SetScreenSize(Cols, Rows: Integer);
@@ -191,6 +227,8 @@ begin
       except
         on E: Exception do ;
       end;
+    if FReport then
+      try ReportResult; except on E: Exception do ; end;
   finally
     FInterp.Unwind(nil, 0, 0, nil);
     SetExceptionMask(Mask);

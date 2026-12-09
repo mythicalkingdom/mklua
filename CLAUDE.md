@@ -10,7 +10,8 @@ Build `make`, test `make test` (`bin/runtests tests/cases`, `bin/test_api`). Run
 
 ```pascal
 S := TLuaSession.Create(Term, Files);
-S.Limits := L;                       // TLuaLimits: MaxSteps, MaxTimeMs, MaxOutput, MaxDepth, MaxBytes (0 = off; depth default 12000)
+S.Limits := L;                       // TLuaLimits: MaxSteps, MaxTimeMs, MaxOutput, MaxDepth, MaxBytes, MaxCoDepth, MaxFileBytes, MaxOpenFiles (0 = off; depth default 12000)
+S.Params.Add('x'); S.OnYield := @Host.Yield; S.ReportErrors := True;   // arguments; a host poll every ~2048 ticks and while waiting; errors to the terminal
 if S.LoadSource(Text, 'name') then How := S.Run;   // rrEnd rrError rrLimit rrBreak rrHalt; S.LastError, S.ExitCode
 S.RequestBreak;                      // from another thread
 ```

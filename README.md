@@ -12,7 +12,10 @@ Requires Free Pascal 3.2.x. Linux first; Windows is kept possible (all file and 
 
 ```pascal
 S := TLuaSession.Create(Term, Files);   // TMKTerm and TMKFiles: the only outside world a script can reach
-S.Limits := L;                          // MaxSteps, MaxTimeMs, MaxOutput, MaxDepth, MaxBytes, MaxCoDepth (0 = off)
+S.Limits := L;                          // MaxSteps, MaxTimeMs, MaxOutput, MaxDepth, MaxBytes, MaxCoDepth, MaxFileBytes, MaxOpenFiles (0 = off)
+S.Params.Add('arg1');                   // arg[1..n] and ... of the script
+S.OnYield := @Host.Yield;               // every few thousand steps and while the script waits: check Ctrl-C, carrier, idle; call RequestBreak
+S.ReportErrors := True;                 // write errors, limits and interrupts to the terminal (as mkpascal does)
 S.SetScreenSize(80, 25);                // what term.size() reports
 if S.LoadSource(Text, 'name') then How := S.Run;   // rrEnd rrError rrLimit rrBreak rrHalt
 S.RequestBreak;                         // from another thread
@@ -35,7 +38,8 @@ Scripts cannot touch the host except through the terminal, the file harness (a d
 - **Garbage collection:** precise mark and sweep, with weak tables (`__mode`), `__gc` finalizers (also run at the end of a
   script) and `collectgarbage("collect")`. `MaxBytes` limits the live size, so long-running scripts that make garbage are fine.
   `MKLUA_GCSTRESS=1` collects at every safe point to catch bugs.
-- **Limits:** steps, wall time (waiting for input does not count), output size, memory, recursion depth. A limit stops the
+- **Limits:** steps, wall time (waiting for input does not count), output size, memory, recursion depth, size of a file a script
+  writes (`MaxFileBytes`, also the largest it may open) and files open at once (`MaxOpenFiles`). A limit stops the
   script and cannot be caught by `pcall`.
 
 ## Terminal library (full-screen programs, door games)

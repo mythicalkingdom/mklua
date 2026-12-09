@@ -42,11 +42,25 @@ begin
 end;
 
 type
+  { stands for a host that checks Ctrl-C: counts the calls and breaks after a while }
+  TYielder = class
+  public
+    S: TLuaSession;
+    Calls, BreakAt: Integer;
+    procedure Yield;
+  end;
+
   TBreaker = class(TThread)
   public
     S: TLuaSession;
     procedure Execute; override;
   end;
+
+procedure TYielder.Yield;
+begin
+  Inc(Calls);
+  if (BreakAt > 0) and (Calls >= BreakAt) then S.RequestBreak;
+end;
 
 procedure TBreaker.Execute;
 begin
@@ -55,6 +69,7 @@ begin
 end;
 
 var
+  Y: TYielder;
   Out_, Msg: string;
   L: TLuaLimits;
   R: TRunResult;
@@ -132,6 +147,57 @@ begin
     B.WaitFor;
   finally
     B.Free; S.Free; F.Free; T.Free;
+  end;
+  { OnYield, Params, ReportErrors, file limits }
+  T := TBufferTerm.Create;
+  F := TMemoryFiles.Create;
+  S := TLuaSession.Create(T, F);
+  Y := TYielder.Create;
+  try
+    Y.S := S; Y.BreakAt := 5;
+    S.OnYield := @Y.Yield;
+    S.ReportErrors := True;
+    S.LoadSource('while true do end', 'spin');
+    R := S.Run;
+    Check(R = rrBreak, 'OnYield can break a computing script');
+    Check(Y.Calls >= 5, 'OnYield is called repeatedly');
+    Check(Pos('Program interrupted', T.Output) > 0, 'ReportErrors: interrupt');
+  finally
+    Y.Free; S.Free; F.Free; T.Free;
+  end;
+  T := TBufferTerm.Create;
+  F := TMemoryFiles.Create;
+  S := TLuaSession.Create(T, F);
+  try
+    S.ReportErrors := True;
+    S.Params.Add('one'); S.Params.Add('two');
+    S.LoadSource('print(#arg, arg[1], arg[2], ...) local x = nil; x.y = 1', 'rep');
+    R := S.Run;
+    Check(R = rrError, 'error result');
+    Check(Pos('2'#9'one'#9'two'#9'one'#9'two', T.Output) > 0, 'Params: ' + T.Output);
+    Check(Pos('rep:1: attempt to index a nil value', T.Output) > 0, 'ReportErrors: error text');
+  finally
+    S.Free; F.Free; T.Free;
+  end;
+  T := TBufferTerm.Create;
+  F := TMemoryFiles.Create;
+  S := TLuaSession.Create(T, F);
+  try
+    L := DefLimits; L.MaxFileBytes := 100; L.MaxOpenFiles := 2;
+    S.Limits := L;
+    S.LoadSource('local a = io.open("a", "w") local b = io.open("b", "w") ' +
+      'print(io.open("c", "w")) a:close() local c = io.open("c", "w") print(c ~= nil) c:close() ' +
+      'print(b:write(string.rep("x", 100))) print(b:write("y")) b:close() ' +
+      'print(#io.open("b"):read("a")) ' +
+      'local d = io.open("big", "w") print(pcall(function() for i = 1, 1000 do assert(d:write("0123456789")) end end)) d:close() ' +
+      'print(#io.open("big"):read("a"))', 'lim');
+    R := S.Run;
+    Check(R = rrEnd, 'file limits run: ' + S.LastError + ' | ' + T.Output);
+    Check(Pos('nil'#9'c: Too many open files'#9'24', T.Output) > 0, 'MaxOpenFiles: ' + T.Output);
+    Check(Pos('nil'#9'File too large'#9'27', T.Output) > 0, 'MaxFileBytes on write');
+    Check(Pos(#10'100'#13#10, T.Output + #13#10) > 0, 'file keeps what fit');
+  finally
+    S.Free; F.Free; T.Free;
   end;
   { terminal library: keys, timeout, size, sleep not counted against the time limit, host question without a host }
   T := TBufferTerm.Create;
