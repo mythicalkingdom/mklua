@@ -1,0 +1,15 @@
+body
+close	b	nil
+close	a	nil
+close	x	nil
+ret	1
+close	y	boom
+false	boom
+false	in close
+close	loop1	nil
+close	loop2	nil
+false	close:28: variable 'bad' got a non-closable value
+false	close:29: variable 'bad' got a non-closable value
+5
+close	co	nil
+1	2

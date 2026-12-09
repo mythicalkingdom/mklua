@@ -44,7 +44,7 @@ S.RequestBreak;                      // from another thread
   the `TFrame.Prev` chain of the running flow (`CurFrame`; slots, varargs, `Ret`, closure), and `Interp.Roots[0..RootTop)`, a value stack for anything Pascal code holds while Lua code can run.
   **Rule: a node or native that keeps a heap value in a Pascal variable across a call to `Eval/EvalMulti/Exec/Call` must `PushRoot` it first and reset `RootTop` after** (see `TBinExpr`, `TIndexExpr`, `TCallExpr`, `TTableExpr`, `EvalList`, `TAssignStmt`, `TGenForStmt`; `Call` roots the function and arguments of natives; `CallClosure` resets `RootTop` on exit).
   Natives that allocate but never call back into Lua need nothing. Each coroutine keeps its own `CurFrame/Roots/RootTop` (saved in `TCoroutine.Sv*` while not running; `GCHook` marks the main flow).
-  **Stress mode:** `MKLUA_GCSTRESS=1` (or `Interp.SetGCStress(True)`) collects at every safe point and poisons dead objects instead of freeing them, so a missed root shows as wrong data or an access violation. Run `MKLUA_GCSTRESS=1 make test` after touching evaluator nodes or natives.
+  **Stress mode:** `MKLUA_GCSTRESS=1` (or `Interp.SetGCStress(True)`) collects at every safe point and poisons dead objects instead of freeing them, so a missed root shows as wrong data or an access violation. Run `MKLUA_GCSTRESS=1 bin/runtests tests/cases` (not `test_api`: its churn tests are quadratic under stress) after touching evaluator nodes or natives.
   `MaxBytes` bounds the live size (checked after a collection); a native can overshoot by up to `HardLimit`. Not done: weak tables, `__gc`, sweeping abandoned coroutines (they live until the session ends).
 - **Errors.** `ELuaError.Value` carries the Lua error value. `pcall`/`xpcall` catch only that; `EMKLimit`, `EMKBreak`, `EMKHalt` pass through.
   `CurLine = -1` marks "a native function called straight from pcall": no position is added (as in real Lua).
@@ -58,10 +58,15 @@ S.RequestBreak;                      // from another thread
 ## Not done yet (in rough priority order)
 
 1. (done) Coroutines.
-2. `__gc`, `__close` and `<close>` variables; weak tables; collecting abandoned coroutines.
+2. `__gc`; weak tables; collecting abandoned coroutines.
 3. `string.pack/unpack`, `os.execute/popen` (deliberately absent), `debug` library, `_ENV`, `load` with an env argument.
 4. Speed: calls allocate argument arrays and a frame object (fib(30) takes about 1.2 s); specialised nodes for common cases would help.
 5. Integer for-loop and `%`/`//` fast paths exist; other operators go through `TLuaInterp.Arith`.
+
+## `<close>`
+
+`local x <close>` makes the parser wrap the rest of the block in a `TCloseStmt` (declaration + nested block). It calls `__close(value, err)` on normal exit, break, goto, return
+(results already evaluated) and on a Lua error (the error is re-raised, or replaced by an error from `__close`). Limits/break/halt and coroutine kills do not run it.
 
 ## Coroutines (lua_co)
 

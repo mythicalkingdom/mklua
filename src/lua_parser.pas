@@ -304,6 +304,7 @@ end;
 function TParser.ParseBlock(Closing: array of TTok): TBlockStmt;
 var
   S: TStmt;
+  CS: TCloseStmt;
   N: Integer;
 begin
   Result := TBlockStmt.Create;
@@ -321,9 +322,18 @@ begin
     S := ParseStatement(Result);
     if S <> nil then
     begin
+      if (S is TLocalStmt) and (TLocalStmt(S).CloseVar <> nil) then
+      begin
+        CS := TCloseStmt.Create;
+        CS.Line := S.Line;
+        CS.Decl := TLocalStmt(S);
+        CS.Rest := ParseBlock(Closing);
+        S := CS;
+      end;
       N := Length(Result.Stmts);
       SetLength(Result.Stmts, N + 1);
       Result.Stmts[N] := S;
+      if S is TCloseStmt then Break;
     end;
   end;
 end;
@@ -590,7 +600,11 @@ begin
   begin
     LS.Vars[I] := Declare(Names[I]);
     LS.Vars[I].IsConst := Attrs[I] <> '';
-    if Attrs[I] = 'close' then ErrAt('to-be-closed variables are not supported yet', L);
+    if Attrs[I] = 'close' then
+    begin
+      if LS.CloseVar <> nil then ErrAt('multiple to-be-closed variables in local list', L);
+      LS.CloseVar := LS.Vars[I];
+    end;
   end;
   Result := LS;
 end;

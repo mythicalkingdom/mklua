@@ -309,6 +309,15 @@ type
   public
     Vars: array of TVarInfo;
     Exprs: TExprList;
+    CloseVar: TVarInfo;       // the <close> variable, if any
+    function Exec(F: TFrame): TSig; override;
+  end;
+
+  { local x <close> = ...; the rest of the block runs inside, then x's __close metamethod }
+  TCloseStmt = class(TStmt)
+  public
+    Decl: TLocalStmt;
+    Rest: TBlockStmt;
     function Exec(F: TFrame): TSig; override;
   end;
 
@@ -1634,6 +1643,48 @@ begin
     SetVar(F, Vars[I], V);
   end;
   Result := sgNone;
+end;
+
+function TCloseStmt.Exec(F: TFrame): TSig;
+var
+  Ip: TLuaInterp;
+  V, Err: TValue;
+  Info: TVarInfo;
+  Mark: Integer;
+
+  procedure CallClose(const E: TValue);
+  begin
+    Ip.Call(Ip.MetaField(V, '__close'), [V, E]);
+  end;
+begin
+  Ip := F.I;
+  Decl.Exec(F);
+  Info := Decl.CloseVar;
+  if Info.Captured then V := TLCell(F.Slots[Info.Slot].P).V else V := F.Slots[Info.Slot];
+  if not Truthy(V) then
+  begin
+    Result := Rest.Exec(F);
+    Exit;
+  end;
+  Ip.CurLine := Line;
+  if Ip.MetaField(V, '__close').K = vkNil then
+    Ip.RuntimeError('variable ''' + Info.Name + ''' got a non-closable value');
+  Mark := Ip.RootTop;
+  try
+    Result := Rest.Exec(F);
+  except
+    on E: ELuaError do
+    begin
+      Err := E.Value;
+      Ip.PushRoot(Err);
+      CallClose(Err);                     // an error raised here replaces the original one
+      Ip.RootTop := Mark;
+      raise;
+    end;
+  end;
+  Ip.PushRoots(F.Ret);                    // results of a return are already evaluated; keep them while closing
+  CallClose(NilValue);
+  Ip.RootTop := Mark;
 end;
 
 function TLocalFuncStmt.Exec(F: TFrame): TSig;
