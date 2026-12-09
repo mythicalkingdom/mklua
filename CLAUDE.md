@@ -20,7 +20,7 @@ S.RequestBreak;                      // from another thread
 
 | Unit | Role |
 |---|---|
-| `lua_harness.pas`, `lua_defs.pas`, `HostReg.pas` | copied from mkpascal-fpc / mkhostreg-fpc: `TMKTerm`, `TMKFiles` (+ console, buffer, disk, memory, deny), exceptions `EMKLimit/EMKBreak/EMKHalt`. `TDiskFiles` is changed to use `mf*` calls (MKFile). |
+| `lua_harness.pas`, `lua_defs.pas` | copied from mkpascal-fpc (`HostReg.pas` is no longer copied: it is found in `../mkhostreg-fpc/src`, as in mkpascal-fpc): `TMKTerm`, `TMKFiles` (+ console, buffer, disk, memory, deny), exceptions `EMKLimit/EMKBreak/EMKHalt`. `TDiskFiles` is changed to use `mf*` calls (MKFile). |
 | `lua_value.pas` | `TValue` (nil, bool, int64, double, string, table, function, cell), `TLTable` (array part + open-addressing hash), number/string conversions, `%.14g` formatting, `TLuaHeap` |
 | `lua_lexer.pas` | tokens (long strings, escapes incl. `\u{}`, hex floats) |
 | `lua_interp.pas` | the executable tree (`TExpr.Eval`, `TStmt.Exec`) and `TLuaInterp` (metatables, arithmetic, calls, limits, errors) |
@@ -79,6 +79,11 @@ S.RequestBreak;                      // from another thread
 - Calls: `AcquireFrame` / `RunFrame` split. `TCallExpr.EvalFast` (plain or method call of a non-vararg Lua function without a multi-value last argument) evaluates the arguments straight into the callee's parameter slots; `return e` with one value uses `F.RetV`/`RetSingle` instead of an array. Frames are pooled (`FramePool`).
 - There is no `try/finally` in `CallClosure`: a Lua error leaves `Depth, CurFrame, RootTop, CurProto` as they were at the throw, and **whoever catches it must call `Interp.Unwind(...)`** (pcall, xpcall, `TCloseStmt`, end of a coroutine thread or session).
 - Dead tables and strings go to small pools in `TLuaHeap` (`NewTableObj`, `NewStrObj`) instead of the FPC heap; string constants of compiled code are interned (`Interp.Interned`) so table lookups usually hit by pointer.
+
+## Copies and the BBS helper
+
+- `src/MKFile*.pas MKPlat.pas MKString.pas MKB.Def` are copies of `../mk-fpc/src`: `make checkcopies` (run by `make test`) warns when they differ, `make refresh` recopies. Inside mk-fpc's build put `mk-fpc/src` first on the unit path so one set of units is used (checked: mklua compiles that way).
+- `ext/mkbbs.lua` (`require "mkbbs"`, next to the script) is the Lua counterpart of `mk-fpc/ext/mkbbs.pas`: `query field line meta value records text each argc arg log quote` over `host.call`; a failed command is a Lua error. `ext/who.lua` is the example. Tested in `tests/test_api.pas` with a `THostRegistry` provider.
 
 ## Terminal library (lua_term)
 

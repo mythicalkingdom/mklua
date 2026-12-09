@@ -2,7 +2,9 @@
 # MKLua build.  Requires Free Pascal 3.2.x (fpc).  Linux first, Windows kept compatible (all file and platform
 # access goes through MKFile / MKPlat).
 FPC     ?= fpc
-FLAGS   = -Mobjfpc -Sh -O2 -vewn -Fu$(CURDIR)/src -FU$(CURDIR)/build -FE$(CURDIR)/bin
+MKFPC   ?= $(CURDIR)/../mk-fpc/src
+HOSTREG ?= $(CURDIR)/../mkhostreg-fpc/src
+FLAGS   = -Mobjfpc -Sh -O2 -vewn -Fu$(CURDIR)/src -Fu$(HOSTREG) -FU$(CURDIR)/build -FE$(CURDIR)/bin
 SRC     = $(wildcard src/*.pas src/*.inc)
 
 all: bin/mkluarun bin/runtests bin/test_api
@@ -16,11 +18,22 @@ bin/runtests: tests/runtests.pas $(SRC)
 bin/test_api: tests/test_api.pas $(SRC)
 	$(FPC) $(FLAGS) tests/test_api.pas
 
-test: all
+# MKFile, MKFileWin, MKPlat, MKString and MKB.Def are copies of mk-fpc/src (refresh them, do not edit them); HostReg is not copied:
+# it comes from ../mkhostreg-fpc/src like in mkpascal-fpc.  Inside mk-fpc's build the mk-fpc/src versions are the ones used.
+COPIES  = MKFile.pas MKFileWin.pas MKPlat.pas MKString.pas MKB.Def
+
+checkcopies:
+	@test -f $(HOSTREG)/HostReg.pas || { echo "HostReg.pas not found in $(HOSTREG) (project mkhostreg-fpc, or set HOSTREG)"; exit 1; }
+	@if [ -d $(MKFPC) ]; then for f in $(COPIES); do cmp -s src/$$f $(MKFPC)/$$f || echo "WARNING: src/$$f differs from $(MKFPC)/$$f (make refresh)"; done; fi
+
+refresh:
+	@for f in $(COPIES); do cp $(MKFPC)/$$f src/$$f; done; echo "refreshed from $(MKFPC)"
+
+test: checkcopies all
 	bin/runtests tests/cases
 	bin/test_api
 
 clean:
 	rm -rf build/* bin/*
 
-.PHONY: all test clean
+.PHONY: all test clean checkcopies refresh

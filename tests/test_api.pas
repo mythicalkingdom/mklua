@@ -5,7 +5,7 @@ program test_api;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  SysUtils, Classes, lua_harness, lua_interp, mklua, MKPlat;
+  HostReg, SysUtils, Classes, lua_harness, lua_interp, mklua, MKPlat;
 
 var
   Failures: Integer = 0;
@@ -42,6 +42,12 @@ begin
 end;
 
 type
+  { a provider of host commands: demo.list (a table), demo.text (lines), demo.fail }
+  TDemoHost = class
+  public
+    function Handle(const Verb: string; Args: TStrings; Res: THostResult; out Err: string): Boolean;
+  end;
+
   { stands for a host that checks Ctrl-C: counts the calls and breaks after a while }
   TYielder = class
   public
@@ -55,6 +61,24 @@ type
     S: TLuaSession;
     procedure Execute; override;
   end;
+
+function TDemoHost.Handle(const Verb: string; Args: TStrings; Res: THostResult; out Err: string): Boolean;
+begin
+  Result := True;
+  if Verb = 'demo.list' then
+  begin
+    Res.Table(['node', 'user', 'activity']);
+    Res.Row(['1', 'Mark May', 'main menu']);
+    Res.Row(['2', '', 'chat']);
+  end
+  else if Verb = 'demo.text' then
+    Res.Text('first line' + #10 + 'second line')
+  else
+  begin
+    Err := 'not allowed: ' + Verb;
+    Result := False;
+  end;
+end;
 
 procedure TYielder.Yield;
 begin
@@ -70,6 +94,8 @@ end;
 
 var
   Y: TYielder;
+  Demo: TDemoHost;
+  Lib: TStringList;
   Out_, Msg: string;
   L: TLuaLimits;
   R: TRunResult;
@@ -147,6 +173,33 @@ begin
     B.WaitFor;
   finally
     B.Free; S.Free; F.Free; T.Free;
+  end;
+  { ext/mkbbs.lua over a host provider }
+  T := TBufferTerm.Create;
+  F := TMemoryFiles.Create;
+  Demo := TDemoHost.Create;
+  Lib := TStringList.Create;
+  S := TLuaSession.Create(T, F);
+  try
+    Check(T.Hosts.Add('demo', 'a test provider', 'list text fail', @Demo.Handle), 'provider added');
+    Lib.LoadFromFile('ext/mkbbs.lua');
+    F.WriteFile('mkbbs.lua', Lib.Text);
+    S.Params.Add('arg one');
+    S.LoadSource('local bbs = require "mkbbs" ' +
+      'print(bbs.query("demo.list"), bbs.field(1, "user"), "[" .. bbs.field(2, "user") .. "]", bbs.line(0)) ' +
+      'for i, r in bbs.each("demo.list") do print(i, r.node, r.user, r.activity) end ' +
+      'local t = bbs.text("demo.text") print(#t, t[1], t[2]) ' +
+      'print(bbs.value("demo.list"), bbs.argc(), bbs.arg(1), bbs.quote(''say "hi"'')) ' +
+      'print(pcall(bbs.query, "demo.fail")) print(#bbs.records("demo.list"))', 'mkbbs');
+    R := S.Run;
+    Check(R = rrEnd, 'mkbbs run: ' + S.LastError + ' | ' + T.Output);
+    Check(Pos('2'#9'Mark May'#9'[]'#9'node'#9'user'#9'activity', T.Output) > 0, 'query/field/line: ' + T.Output);
+    Check(Pos('2'#9'2'#9#9'chat', T.Output) > 0, 'each: records with an empty field');
+    Check(Pos('2'#9'first line'#9'second line', T.Output) > 0, 'text');
+    Check(Pos('"say ''hi''"', T.Output) > 0, 'quote');
+    Check(Pos('false'#9'mkbbs:1: not allowed: demo.fail', T.Output) > 0, 'a failed command is a Lua error: ' + T.Output);
+  finally
+    S.Free; Lib.Free; Demo.Free; F.Free; T.Free;
   end;
   { OnYield, Params, ReportErrors, file limits }
   T := TBufferTerm.Create;
