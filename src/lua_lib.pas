@@ -7,7 +7,7 @@ unit lua_lib;
 interface
 
 uses
-  SysUtils, Classes, Math, lua_value, lua_defs, lua_harness, lua_interp, lua_lexer, lua_parser, lua_args, lua_lstr, lua_co, lua_debug, lua_term,
+  SysUtils, Classes, Math, lua_value, lua_defs, lua_harness, lua_interp, lua_lexer, lua_parser, lua_args, lua_lstr, {$IFDEF MKLUA_NOTHREADS}lua_costub{$ELSE}lua_co{$ENDIF}, lua_debug, lua_term,
   MKPlat;
 
 procedure OpenLibs(L: TLuaInterp);

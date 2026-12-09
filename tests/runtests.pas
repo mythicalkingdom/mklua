@@ -8,7 +8,7 @@ program runtests;
 {$mode objfpc}{$H+}
 
 uses
-  {$IFDEF UNIX}cthreads,{$ENDIF}
+  {$IF DEFINED(UNIX) AND NOT DEFINED(MKLUA_NOTHREADS)}cthreads,{$ENDIF}
   SysUtils, Classes, lua_harness, lua_interp, mklua;
 
 function ReadAll(const Path: string): string;
@@ -110,6 +110,9 @@ begin
   for I := 0 to Names.Count - 1 do
   begin
     if (Only <> '') and (Names[I] <> Only) then Continue;
+    {$IFDEF MKLUA_NOTHREADS}
+    if FileExists(IncludeTrailingPathDelimiter(Dir) + Names[I] + '.threads') then begin WriteLn('skip ', Names[I], ' (needs threads)'); Continue; end;
+    {$ENDIF}
     if RunCase(Dir, Names[I]) then Inc(Pass) else Inc(Fail);
   end;
   WriteLn(Pass, ' passed, ', Fail, ' failed');

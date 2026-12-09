@@ -14,11 +14,15 @@ interface
 uses
   SysUtils, Classes, Math, lua_value, lua_defs, lua_harness, lua_interp, lua_lexer, lua_lib, MKPlat;
 
+const
+  NoThreadsMaxDepth = 2000;      // -dMKLUA_NOTHREADS: the deepest Lua recursion that fits the usual 8 MB main stack
+
 type
   TRunResult = (rrEnd, rrError, rrLimit, rrBreak, rrHalt);
 
   TLuaSession = class;
 
+{$IFNDEF MKLUA_NOTHREADS}
   { the script runs on a thread of its own: Lua calls nest on the native stack, so the stack is sized to the depth limit }
   TRunThread = class(TThread)
   private
@@ -28,6 +32,7 @@ type
   public
     constructor Create(ASession: TLuaSession; StackSize: SizeUInt);
   end;
+{$ENDIF}
 
   TLuaSession = class
   private
@@ -156,6 +161,7 @@ begin
   FInterp.RequestBreak;
 end;
 
+{$IFNDEF MKLUA_NOTHREADS}
 constructor TRunThread.Create(ASession: TLuaSession; StackSize: SizeUInt);
 begin
   FSession := ASession;
@@ -169,7 +175,19 @@ end;
 
 const
   StackPerLevel = 4096;      // native stack reserved per nested Lua call (measured use is about 1 KB)
+{$ENDIF}
 
+{$IFDEF MKLUA_NOTHREADS}
+function TLuaSession.Run: TRunResult;
+begin
+  { no threads: the script runs on the calling thread, whose stack is fixed by the system (8 MB on Linux), so the depth is capped }
+  if (FInterp.Limits.MaxDepth <= 0) or (FInterp.Limits.MaxDepth > NoThreadsMaxDepth) then
+    FInterp.Limits.MaxDepth := NoThreadsMaxDepth;
+  FResult := rrEnd;
+  RunBody;
+  Result := FResult;
+end;
+{$ELSE}
 function TLuaSession.Run: TRunResult;
 var
   T: TRunThread;
@@ -186,6 +204,7 @@ begin
   end;
   Result := FResult;
 end;
+{$ENDIF}
 
 procedure TLuaSession.RunBody;
 var

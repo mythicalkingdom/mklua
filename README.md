@@ -42,6 +42,10 @@ Scripts cannot touch the host except through the terminal, the file harness (a d
   writes (`MaxFileBytes`, also the largest it may open) and files open at once (`MaxOpenFiles`). A limit stops the
   script and cannot be caught by `pcall`.
 
+## Build without threads
+
+`-dMKLUA_NOTHREADS` (`make nothreads`) runs scripts on the caller's thread, so the host needs no `cthreads`. Cost: no coroutines (they raise an error) and a recursion limit of 2000.
+
 ## BBS helper
 
 `ext/mkbbs.lua` wraps `host.call` for a BBS host (`local bbs = require "mkbbs"`; `bbs.query`, `bbs.field`, `bbs.records`, `bbs.each`, `bbs.text`, ...). See `ext/who.lua`.

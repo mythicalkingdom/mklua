@@ -29,11 +29,20 @@ checkcopies:
 refresh:
 	@for f in $(COPIES); do cp $(MKFPC)/$$f src/$$f; done; echo "refreshed from $(MKFPC)"
 
-test: checkcopies all
+# The build without threads (for a host that does not use cthreads): coroutines are absent, depth is capped at 2000.
+NTFLAGS = -Mobjfpc -Sh -O2 -vewn -dMKLUA_NOTHREADS -Fu$(CURDIR)/src -Fu$(HOSTREG) -FU$(CURDIR)/build/nt -FE$(CURDIR)/bin/nt
+
+nothreads: $(SRC)
+	mkdir -p build/nt bin/nt
+	$(FPC) $(NTFLAGS) src/mklua_run.pas -o$(CURDIR)/bin/nt/mkluarun
+	$(FPC) $(NTFLAGS) tests/runtests.pas
+
+test: checkcopies all nothreads
+	bin/nt/runtests tests/cases
 	bin/runtests tests/cases
 	bin/test_api
 
 clean:
 	rm -rf build/* bin/*
 
-.PHONY: all test clean checkcopies refresh
+.PHONY: nothreads all test clean checkcopies refresh

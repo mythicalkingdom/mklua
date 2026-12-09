@@ -80,6 +80,13 @@ S.RequestBreak;                      // from another thread
 - There is no `try/finally` in `CallClosure`: a Lua error leaves `Depth, CurFrame, RootTop, CurProto` as they were at the throw, and **whoever catches it must call `Interp.Unwind(...)`** (pcall, xpcall, `TCloseStmt`, end of a coroutine thread or session).
 - Dead tables and strings go to small pools in `TLuaHeap` (`NewTableObj`, `NewStrObj`) instead of the FPC heap; string constants of compiled code are interned (`Interp.Interned`) so table lookups usually hit by pointer.
 
+## Build without threads (`-dMKLUA_NOTHREADS`)
+
+For a host that must not link `cthreads` (mk-fpc): `make nothreads` builds `bin/nt/mkluarun` and `bin/nt/runtests` (run by `make test`). `Run` executes the script on the calling thread
+(no `TRunThread`), `MaxDepth` is capped at `NoThreadsMaxDepth` (2000, the usual 8 MB main stack), and `lua_costub` replaces `lua_co`: `coroutine.create/wrap/resume/yield/status/close`
+raise "coroutines are not available in this build" (`isyieldable` is false). Programs of that build must not list `cthreads`. Test cases that need coroutines have a `NAME.threads` marker and are skipped.
+`RequestBreak` from another thread still works if the host has one.
+
 ## Copies and the BBS helper
 
 - `src/MKFile*.pas MKPlat.pas MKString.pas MKB.Def` are copies of `../mk-fpc/src`: `make checkcopies` (run by `make test`) warns when they differ, `make refresh` recopies. Inside mk-fpc's build put `mk-fpc/src` first on the unit path so one set of units is used (checked: mklua compiles that way).

@@ -4,7 +4,7 @@ program mklua_run;
 {$mode objfpc}{$H+}
 
 uses
-  {$IFDEF UNIX}cthreads,{$ENDIF}
+  {$IF DEFINED(UNIX) AND NOT DEFINED(MKLUA_NOTHREADS)}cthreads,{$ENDIF}
   SysUtils, MKFile, lua_harness, lua_interp, mklua;
 
 var
