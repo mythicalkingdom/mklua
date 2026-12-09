@@ -49,6 +49,8 @@ type
     function Run: TRunResult;
     procedure RequestBreak;
     property Limits: TLuaLimits read GetLimits write SetLimits;
+    { what term.size() reports (the terminal harness cannot be asked): default 80 x 25 }
+    procedure SetScreenSize(Cols, Rows: Integer);
     property ExitCode: Integer read FExitCode;
     property LastError: string read FLastError;       // the compile error or the run-time error text
     property Interp: TLuaInterp read FInterp;
@@ -105,6 +107,12 @@ begin
     on E: EMKFile do begin FLastError := 'cannot open ' + FileName; Result := False; Exit; end;
   end;
   Result := LoadSource(Src, FileName);
+end;
+
+procedure TLuaSession.SetScreenSize(Cols, Rows: Integer);
+begin
+  FInterp.ScreenW := Cols;
+  FInterp.ScreenH := Rows;
 end;
 
 procedure TLuaSession.RequestBreak;

@@ -133,6 +133,47 @@ begin
   finally
     B.Free; S.Free; F.Free; T.Free;
   end;
+  { terminal library: keys, timeout, size, sleep not counted against the time limit, host question without a host }
+  T := TBufferTerm.Create;
+  F := TMemoryFiles.Create;
+  S := TLuaSession.Create(T, F);
+  try
+    T.AddKeys('ab');
+    L := DefLimits; L.MaxTimeMs := 300;
+    S.Limits := L;
+    S.SetScreenSize(100, 40);
+    S.LoadSource('print(term.keypressed(), term.readkey(), term.getkey(100)) ' +
+      'print(term.keypressed(), term.getkey(30)) print(term.size()) ' +
+      'term.sleep(500) print("slept") term.gotoxy(5, 3) print(term.getxy()) term.color(14, 1) term.clear() ' +
+      'print(pcall(term.color, 16)) print(host.call("weather today"))', 'term');
+    R := S.Run;
+    Check(R = rrEnd, 'term run: ' + S.LastError);
+    Check(Pos('true'#9'97'#9'98', T.Output) > 0, 'keys: ' + T.Output);
+    Check(Pos('false'#9'nil'#9'timeout', T.Output) > 0, 'getkey timeout');
+    Check(Pos('100'#9'40', T.Output) > 0, 'size');
+    Check(Pos('slept', T.Output) > 0, 'sleep is not charged to MaxTimeMs');
+    Check(Pos('5'#9'3', T.Output) > 0, 'gotoxy/getxy');
+    Check(Pos('foreground colour', T.Output) > 0, 'color range');
+    Check(Pos('nil'#9'there is no host', T.Output) > 0, 'host.call without host');
+  finally
+    S.Free; F.Free; T.Free;
+  end;
+  { break while sleeping }
+  T := TBufferTerm.Create;
+  F := TMemoryFiles.Create;
+  S := TLuaSession.Create(T, F);
+  B := TBreaker.Create(True);
+  try
+    S.LoadSource('term.sleep(60000)', 'sl');
+    B.S := S;
+    B.Start;
+    T0 := GetTickCount64;
+    R := S.Run;
+    Check((R = rrBreak) and (GetTickCount64 - T0 < 5000), 'break interrupts sleep');
+    B.WaitFor;
+  finally
+    B.Free; S.Free; F.Free; T.Free;
+  end;
   { file confinement: a disk harness rooted in a temp folder }
   Dir := MKTempDir + 'mklua_test_' + IntToStr(MKProcessID) + PathDelim;
   ForceDirectories(Dir);

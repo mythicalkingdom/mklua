@@ -29,6 +29,7 @@ S.RequestBreak;                      // from another thread
 | `lua_fmt.pas` | exact `%f %e %g %a` conversion (bignum digits, round half to even) so output matches C printf and real Lua |
 | `lua_pack.pas` | `string.pack/unpack/packsize` (port of the lstrlib.c format handling) |
 | `lua_debug.pas` | small `debug` library: traceback, getinfo (no locals/hooks), get/setmetatable, get/setupvalue |
+| `lua_term.pas` | `term` (clear, gotoxy, getxy, color, size, readkey, keypressed, getkey(ms), sleep, endsession) and `host.call(cmd)` over `TMKTerm`; waiting is not charged to `MaxTimeMs`, sleeps see break requests |
 | `lua_co.pas` | coroutines, one thread per coroutine, strict hand-off with events |
 | `lua_lib.pas` | base, table, math, os, io (files via `TMKFiles`, whole file in memory, written back on flush/close), `load`, `require` |
 | `mklua.pas` | `TLuaSession`: runs the script on a thread with a stack sized to `MaxDepth` |
@@ -77,6 +78,12 @@ S.RequestBreak;                      // from another thread
 - Calls: `AcquireFrame` / `RunFrame` split. `TCallExpr.EvalFast` (plain or method call of a non-vararg Lua function without a multi-value last argument) evaluates the arguments straight into the callee's parameter slots; `return e` with one value uses `F.RetV`/`RetSingle` instead of an array. Frames are pooled (`FramePool`).
 - There is no `try/finally` in `CallClosure`: a Lua error leaves `Depth, CurFrame, RootTop, CurProto` as they were at the throw, and **whoever catches it must call `Interp.Unwind(...)`** (pcall, xpcall, `TCloseStmt`, end of a coroutine thread or session).
 - Dead tables and strings go to small pools in `TLuaHeap` (`NewTableObj`, `NewStrObj`) instead of the FPC heap; string constants of compiled code are interned (`Interp.Interned`) so table lookups usually hit by pointer.
+
+## Terminal library (lua_term)
+
+For full-screen / door-game scripts. Everything goes to the session's `TMKTerm` (`ReadKey`, `KeyPressed`, `ClearScreen`, `GotoXY`, `GetXY`, `SetColor`, `EndSession`, `HostCall`), so a host terminal that overrides them gets the behaviour.
+`getkey(ms)` polls `KeyPressed` (a terminal that only delivers lines never reports a key waiting, so it times out). The terminal cannot be asked for its size: `TLuaSession.SetScreenSize(cols, rows)` sets what `term.size()` returns (default 80x25).
+`host.call(cmd)` is `TMKTerm.HostCall`: the embedder registers commands in `Term.Hosts` (see `HostReg.pas`); the answer is text, errors come back as `nil, message`. User name, time left, node number etc. belong in such commands.
 
 ## `<close>`
 

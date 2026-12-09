@@ -7,7 +7,7 @@ unit lua_lib;
 interface
 
 uses
-  SysUtils, Classes, Math, lua_value, lua_defs, lua_harness, lua_interp, lua_lexer, lua_parser, lua_args, lua_lstr, lua_co, lua_debug,
+  SysUtils, Classes, Math, lua_value, lua_defs, lua_harness, lua_interp, lua_lexer, lua_parser, lua_args, lua_lstr, lua_co, lua_debug, lua_term,
   MKPlat;
 
 procedure OpenLibs(L: TLuaInterp);
@@ -1617,6 +1617,7 @@ begin
   OpenCoroutineLib(L);
   L.SetField(Loaded, 'coroutine', L.GetField(G, 'coroutine'));
   OpenDebugLib(L);
+  OpenTermLib(L);
   L.SetField(Loaded, 'debug', L.GetField(G, 'debug'));
   OpenUtf8Lib(L);
   L.SetField(Loaded, 'utf8', L.GetField(G, 'utf8'));

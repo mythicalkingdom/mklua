@@ -144,6 +144,7 @@ type
     GCHook: procedure(L: TLuaInterp);   // marks the roots that belong to other flows (coroutines)
     GCCount: Integer;
     Finalizing: Boolean;
+    ScreenW, ScreenH: Integer;  // reported by term.size (the harness has no way to ask)
     CoState: TObject;           // coroutine bookkeeping of lua_co (the running coroutine, all coroutines)
     OnShutdown: procedure(L: TLuaInterp);
     FileMeta: TLTable;          // metatable of file handles (io library)
@@ -496,6 +497,8 @@ begin
   inherited Create;
   Term := ATerm;
   Files := AFiles;
+  ScreenW := 80;
+  ScreenH := 25;
   Heap := TLuaHeap.Create;
   Heap.Pinning := True;
   Heap.KeyMode := NewStr('__mode');
@@ -754,7 +757,7 @@ end;
 
 function TLuaInterp.FuncLabel(const Fn: string): string;
 const
-  Libs: array[0..6] of string = ('string', 'table', 'math', 'os', 'io', 'utf8', 'coroutine');
+  Libs: array[0..7] of string = ('string', 'table', 'math', 'os', 'io', 'utf8', 'coroutine', 'term');
 var
   I: Integer;
   T: TValue;
