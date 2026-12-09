@@ -98,16 +98,19 @@ type
   public
     I: TLuaInterp;
     Slots: TValArr;
+    NSlots: Integer;          // the slots in use (Slots may be longer when the frame is reused)
     Varargs: TValArr;
     Cl: TLClosure;
     Ret: TValArr;
+    RetSingle: Boolean;       // the function returned exactly one value, kept in RetV (no array)
+    RetV: TValue;
+    RootMark: Integer;        // RootTop when the frame was entered
     Prev: TFrame;             // the frame of the caller: the frames of a flow of control form a chain the collector walks
   end;
 
   TCallInfo = record
-    Chunk: string;          // chunk of the function running at this level
+    Proto: TFuncProto;      // the function running at this level (Proto.Chunk, Proto.Name)
     CallLine: Integer;      // line in the caller where this call was made
-    FName: string;
   end;
 
   TLuaInterp = class(TLuaState)
@@ -118,7 +121,9 @@ type
     Globals: TLTable;
     Ticks: Int64;
     CurLine: Integer;
-    CurChunk: string;
+    CurProto: TFuncProto;       // the function running now (unmanaged pointer: cheap to save and restore per call)
+    FramePool: array of TFrame; // finished frames, reused by CallClosure
+    PoolTop: Integer;
     Depth: Integer;
     DepthLimit: Integer;        // MaxDepth for the main thread, the coroutine limit inside a coroutine
     CallStack: array of TCallInfo;
@@ -168,6 +173,12 @@ type
     function LessThan(const A, B: TValue): Boolean;
     function LessEqual(const A, B: TValue): Boolean;
     function Len(const V: TValue; Node: TExpr = nil): TValue;
+    function GetCurChunk: string;
+    property CurChunk: string read GetCurChunk;
+    procedure Unwind(SaveFrame: TFrame; SaveDepth, SaveRoot: Integer; SaveProto: TFuncProto);
+    procedure ReleaseFrame(F: TFrame);
+    function AcquireFrame(Cl: TLClosure): TFrame;
+    function RunFrame(F: TFrame): TSig;
     procedure Tick; inline;
     procedure PushRoot(const V: TValue); inline;
     procedure PushRoots(const A: TValArr);
@@ -247,7 +258,10 @@ type
     Args: TExprList;
     MethName: TValue;      // for obj:name(...) the name, Fn is the object
     IsMethod: Boolean;
+    FastState: Byte;       // 0 unknown, 1 the fast path may apply, 2 never
     function Eval(F: TFrame): TValue; override;
+    function EvalFast(F: TFrame; Cl: TLClosure): TValue;
+    function EvalMultiWith(F: TFrame; const FV0: TValue; Have: Boolean): TValArr;
     function IsMulti: Boolean; override;
     function EvalMulti(F: TFrame): TValArr; override;
     function Describe: string; override;
@@ -471,7 +485,7 @@ begin
   DepthLimit := 200;
   Params := TStringList.Create;
   Pool := TList.Create;
-  CurChunk := '?';
+  CurProto := nil;
   RandState[0] := 88172645463325252; RandState[1] := 1234567891011; RandState[2] := 362436069; RandState[3] := 521288629;
   SetLength(CallStack, 0);
 end;
@@ -481,6 +495,7 @@ var
   I: Integer;
 begin
   if Assigned(OnShutdown) then OnShutdown(Self);
+  for I := 0 to PoolTop - 1 do FramePool[I].Free;
   OpenFiles.Free;
   for I := 0 to Pool.Count - 1 do TObject(Pool[I]).Free;
   Pool.Free;
@@ -579,9 +594,10 @@ begin
   F := AFrame;
   while F <> nil do
   begin
-    for I := 0 to High(F.Slots) do Heap.MarkValue(F.Slots[I]);
+    for I := 0 to F.NSlots - 1 do Heap.MarkValue(F.Slots[I]);
     for I := 0 to High(F.Varargs) do Heap.MarkValue(F.Varargs[I]);
     for I := 0 to High(F.Ret) do Heap.MarkValue(F.Ret[I]);
+    if F.RetSingle then Heap.MarkValue(F.RetV);
     if F.Cl <> nil then Heap.MarkObj(F.Cl);
     F := F.Prev;
   end;
@@ -686,10 +702,15 @@ begin
   begin
     D := Depth - (Level - 2);
     if (D >= 1) and (D <= Length(CallStack)) and (D - 1 >= 1) then
-      Result := CallStack[D - 2].Chunk + ':' + IntToStr(CallStack[D - 1].CallLine) + ': '
+      Result := CallStack[D - 2].Proto.Chunk + ':' + IntToStr(CallStack[D - 1].CallLine) + ': '
     else if (D = 1) and (Length(CallStack) >= 1) then
       Result := ''
   end;
+end;
+
+function TLuaInterp.GetCurChunk: string;
+begin
+  if CurProto <> nil then Result := CurProto.Chunk else Result := '?';
 end;
 
 procedure TLuaInterp.ThrowValue(const V: TValue);
@@ -785,54 +806,109 @@ begin
     F.Slots[Info.Slot] := V;
 end;
 
+procedure TLuaInterp.ReleaseFrame(F: TFrame);
+begin
+  F.Ret := nil;
+  F.Varargs := nil;
+  F.Cl := nil;
+  if PoolTop >= Length(FramePool) then SetLength(FramePool, PoolTop * 2 + 16);
+  FramePool[PoolTop] := F;
+  Inc(PoolTop);
+end;
+
+{ A Lua error unwinds the Pascal stack without CallClosure's normal exit running: whoever catches it (pcall, a to-be-closed
+  variable, the end of a coroutine or session) puts the interpreter state back and recycles the frames that were abandoned. }
+procedure TLuaInterp.Unwind(SaveFrame: TFrame; SaveDepth, SaveRoot: Integer; SaveProto: TFuncProto);
+var
+  F: TFrame;
+begin
+  while (CurFrame <> nil) and (CurFrame <> SaveFrame) do
+  begin
+    F := CurFrame;
+    CurFrame := F.Prev;
+    ReleaseFrame(F);
+  end;
+  CurFrame := SaveFrame;
+  Depth := SaveDepth;
+  RootTop := SaveRoot;
+  CurProto := SaveProto;
+end;
+
+{ A call is split in two so that the fast path of TCallExpr can evaluate the arguments straight into the new frame:
+  AcquireFrame (take a frame, link it into the chain) ... fill the parameter slots ... RunFrame (run the body, unlink). }
+function TLuaInterp.AcquireFrame(Cl: TLClosure): TFrame;
+var
+  P: TFuncProto;
+begin
+  P := Cl.Proto;
+  if Depth >= DepthLimit then RuntimeError('stack overflow');
+  if PoolTop > 0 then
+  begin
+    Dec(PoolTop);
+    Result := FramePool[PoolTop];
+  end
+  else
+  begin
+    Result := TFrame.Create;
+    Result.I := Self;
+  end;
+  Result.RootMark := RootTop;
+  Result.Cl := Cl;
+  Result.Prev := CurFrame;
+  Result.RetSingle := False;
+  if Length(Result.Slots) < P.NSlots then SetLength(Result.Slots, P.NSlots);
+  Result.NSlots := P.NSlots;
+  if P.NSlots > 0 then FillChar(Result.Slots[0], P.NSlots * SizeOf(TValue), 0);   // vkNil = 0
+  CurFrame := Result;               // from here on whatever is in the slots is seen by the collector
+end;
+
+function TLuaInterp.RunFrame(F: TFrame): TSig;
+var
+  P: TFuncProto;
+  SaveProto: TFuncProto;
+  SaveLine: Integer;
+begin
+  P := F.Cl.Proto;
+  Tick;
+  SaveProto := CurProto;
+  SaveLine := CurLine;
+  Inc(Depth);
+  if Depth > Length(CallStack) then SetLength(CallStack, Depth + 64);
+  CallStack[Depth - 1].Proto := P;
+  CallStack[Depth - 1].CallLine := SaveLine;
+  CurProto := P;
+  Result := P.Body.Exec(F);       // an exception leaves the restoring to the catcher: see Unwind
+  Dec(Depth);
+  CurProto := SaveProto;
+  CurLine := SaveLine;
+  CurFrame := F.Prev;
+  RootTop := F.RootMark;
+end;
+
 function TLuaInterp.CallClosure(Cl: TLClosure; const Args: TValArr): TValArr;
 var
   F: TFrame;
   P: TFuncProto;
-  I, N: Integer;
-  SaveChunk: string;
-  SaveLine: Integer;
-  SaveRoot: Integer;
+  I, N, NP: Integer;
   Sig: TSig;
 begin
   P := Cl.Proto;
-  if Depth >= DepthLimit then RuntimeError('stack overflow');
-  F := TFrame.Create;
-  SaveRoot := RootTop;
-  try
-    F.I := Self;
-    F.Cl := Cl;
-    F.Prev := CurFrame;
-    SetLength(F.Slots, P.NSlots);
-    N := Length(Args);
-    for I := 0 to Length(P.Params) - 1 do
-      if I < N then SetVar(F, P.Params[I], Args[I]) else SetVar(F, P.Params[I], NilValue);
-    if P.IsVararg and (N > Length(P.Params)) then
-      F.Varargs := Copy(Args, Length(P.Params), N - Length(P.Params));
-    CurFrame := F;                     // from here on the arguments are safe in the frame: the collector may run
-    Tick;
-    SaveChunk := CurChunk;
-    SaveLine := CurLine;
-    Inc(Depth);
-    if Depth > Length(CallStack) then SetLength(CallStack, Depth + 64);
-    CallStack[Depth - 1].Chunk := P.Chunk;
-    CallStack[Depth - 1].CallLine := SaveLine;
-    CallStack[Depth - 1].FName := P.Name;
-    CurChunk := P.Chunk;
-    try
-      Sig := P.Body.Exec(F);
-    finally
-      Dec(Depth);
-      CurChunk := SaveChunk;
-    end;
-    CurLine := SaveLine;
-    if Sig = sgReturn then Result := F.Ret else SetLength(Result, 0);
-    if Sig = sgGoto then RuntimeError('no visible label ''' + GotoLabel + ''' for goto');
-  finally
-    CurFrame := F.Prev;
-    RootTop := SaveRoot;
-    F.Free;
-  end;
+  F := AcquireFrame(Cl);
+  N := Length(Args);
+  NP := Length(P.Params);
+  for I := 0 to NP - 1 do
+    if I < N then SetVar(F, P.Params[I], Args[I])
+    else if P.Params[I].Captured then SetVar(F, P.Params[I], NilValue);
+  if P.IsVararg and (N > NP) then
+    F.Varargs := Copy(Args, NP, N - NP);
+  Sig := RunFrame(F);
+  if Sig = sgReturn then
+  begin
+    if F.RetSingle then Result := [F.RetV] else Result := F.Ret;
+  end
+  else SetLength(Result, 0);
+  ReleaseFrame(F);
+  if Sig = sgGoto then RuntimeError('no visible label ''' + GotoLabel + ''' for goto');
 end;
 
 function TLuaInterp.Call(const F: TValue; const Args: TValArr): TValArr;
@@ -1328,15 +1404,74 @@ begin
   else Result := '';
 end;
 
+{ Fast path: a plain call of a Lua function that is not vararg, with a fixed number of arguments.  No argument array, no
+  result array: the arguments are evaluated straight into the parameter slots of the callee's frame.  (No managed locals
+  here, which keeps the function free of exception frames.) }
+function TCallExpr.EvalFast(F: TFrame; Cl: TLClosure): TValue;
+var
+  Ip: TLuaInterp;
+  NF: TFrame;
+  P: TFuncProto;
+  I, N, NP: Integer;
+  V: TValue;
+  Sig: TSig;
+begin
+  Ip := F.I;
+  P := Cl.Proto;
+  NF := Ip.AcquireFrame(Cl);
+  N := Length(Args);
+  NP := Length(P.Params);
+  for I := 0 to N - 1 do
+  begin
+    V := Args[I].Eval(F);
+    if I < NP then SetVar(NF, P.Params[I], V);
+  end;
+  for I := N to NP - 1 do
+    if P.Params[I].Captured then SetVar(NF, P.Params[I], NilValue);
+  Ip.CurLine := Line;
+  Sig := Ip.RunFrame(NF);
+  if Sig = sgReturn then
+  begin
+    if NF.RetSingle then Result := NF.RetV
+    else if Length(NF.Ret) > 0 then Result := NF.Ret[0]
+    else Result := NilValue;
+  end
+  else Result := NilValue;
+  Ip.ReleaseFrame(NF);
+  Ip.CurLine := Line;
+  if Sig = sgGoto then Ip.RuntimeError('no visible label ''' + Ip.GotoLabel + ''' for goto');
+end;
+
 function TCallExpr.Eval(F: TFrame): TValue;
 var
   R: TValArr;
+  FV: TValue;
 begin
-  R := EvalMulti(F);
+  if FastState = 0 then
+  begin
+    if IsMethod or ((Length(Args) > 0) and Args[High(Args)].IsMulti) then FastState := 2 else FastState := 1;
+  end;
+  if FastState = 1 then
+  begin
+    FV := Fn.Eval(F);
+    if (FV.K = vkFunc) and (TLFunc(FV.P).Native = nil) and not TLClosure(FV.P).Proto.IsVararg then
+    begin
+      Result := EvalFast(F, TLClosure(FV.P));
+      Exit;
+    end;
+    { the function expression was evaluated already: do not evaluate it twice }
+    R := EvalMultiWith(F, FV, True);
+  end
+  else R := EvalMulti(F);
   if Length(R) > 0 then Result := R[0] else Result := NilValue;
 end;
 
 function TCallExpr.EvalMulti(F: TFrame): TValArr;
+begin
+  Result := EvalMultiWith(F, NilValue, False);
+end;
+
+function TCallExpr.EvalMultiWith(F: TFrame; const FV0: TValue; Have: Boolean): TValArr;
 var
   FV, O: TValue;
   A: TValArr;
@@ -1356,7 +1491,7 @@ begin
   end
   else
   begin
-    FV := Fn.Eval(F);
+    if Have then FV := FV0 else FV := Fn.Eval(F);       // FV0 = already evaluated by Eval's fast path attempt
     Off := 0;
   end;
   Ip.PushRoot(FV);
@@ -1618,7 +1753,8 @@ end;
 
 function TExprStmt.Exec(F: TFrame): TSig;
 begin
-  E.EvalMulti(F);
+  if E is TCallExpr then TCallExpr(E).Eval(F)      // the fast path, results are dropped anyway
+  else E.EvalMulti(F);
   Result := sgNone;
 end;
 
@@ -1650,7 +1786,8 @@ var
   Ip: TLuaInterp;
   V, Err: TValue;
   Info: TVarInfo;
-  Mark: Integer;
+  Mark, SDepth: Integer;
+  SProto: TFuncProto;
 
   procedure CallClose(const E: TValue);
   begin
@@ -1670,11 +1807,14 @@ begin
   if Ip.MetaField(V, '__close').K = vkNil then
     Ip.RuntimeError('variable ''' + Info.Name + ''' got a non-closable value');
   Mark := Ip.RootTop;
+  SDepth := Ip.Depth;
+  SProto := Ip.CurProto;
   try
     Result := Rest.Exec(F);
   except
     on E: ELuaError do
     begin
+      Ip.Unwind(F, SDepth, Mark, SProto);
       Err := E.Value;
       Ip.PushRoot(Err);
       CallClose(Err);                     // an error raised here replaces the original one
@@ -1682,7 +1822,8 @@ begin
       raise;
     end;
   end;
-  Ip.PushRoots(F.Ret);                    // results of a return are already evaluated; keep them while closing
+  Ip.PushRoots(F.Ret);
+  if F.RetSingle then Ip.PushRoot(F.RetV);   // results of a return are already evaluated; keep them while closing
   CallClose(NilValue);
   Ip.RootTop := Mark;
 end;
@@ -1949,7 +2090,12 @@ end;
 
 function TReturnStmt.Exec(F: TFrame): TSig;
 begin
-  F.Ret := EvalList(F, Exprs);
+  if (Length(Exprs) = 1) and not Exprs[0].IsMulti then
+  begin
+    F.RetV := Exprs[0].Eval(F);
+    F.RetSingle := True;
+  end
+  else F.Ret := EvalList(F, Exprs);
   Result := sgReturn;
 end;
 

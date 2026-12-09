@@ -231,13 +231,17 @@ var
   Ip: TLuaInterp;
   R: TValArr;
   SaveDepth, SaveLine: Integer;
-  SaveChunk: string;
+  SaveChunk: TFuncProto;
+  SaveFrame: TFrame;
+  SaveRoot: Integer;
   I: Integer;
 begin
   Ip := TLuaInterp(L);
   CheckAny(L, A, 0, 'pcall');
   SaveDepth := Ip.Depth;
-  SaveChunk := Ip.CurChunk;
+  SaveChunk := Ip.CurProto;
+  SaveFrame := Ip.CurFrame;
+  SaveRoot := Ip.RootTop;
   SaveLine := Ip.CurLine;
   try
     if (A[0].K = vkFunc) and (FuncOf(A[0]).Native <> nil) then Ip.CurLine := -1;
@@ -249,8 +253,7 @@ begin
   except
     on E: ELuaError do
     begin
-      Ip.Depth := SaveDepth;
-      Ip.CurChunk := SaveChunk;
+      Ip.Unwind(SaveFrame, SaveDepth, SaveRoot, SaveChunk);
       Ip.CurLine := SaveLine;
       Result := [MkBool(False), E.Value];
     end;
@@ -262,7 +265,9 @@ var
   Ip: TLuaInterp;
   R: TValArr;
   SaveDepth, SaveLine: Integer;
-  SaveChunk: string;
+  SaveChunk: TFuncProto;
+  SaveFrame: TFrame;
+  SaveRoot: Integer;
   I: Integer;
   H: TValue;
 begin
@@ -270,7 +275,9 @@ begin
   CheckAny(L, A, 1, 'xpcall');
   H := A[1];
   SaveDepth := Ip.Depth;
-  SaveChunk := Ip.CurChunk;
+  SaveChunk := Ip.CurProto;
+  SaveFrame := Ip.CurFrame;
+  SaveRoot := Ip.RootTop;
   SaveLine := Ip.CurLine;
   try
     if (A[0].K = vkFunc) and (FuncOf(A[0]).Native <> nil) then Ip.CurLine := -1;
@@ -282,8 +289,7 @@ begin
   except
     on E: ELuaError do
     begin
-      Ip.Depth := SaveDepth;
-      Ip.CurChunk := SaveChunk;
+      Ip.Unwind(SaveFrame, SaveDepth, SaveRoot, SaveChunk);
       Ip.CurLine := SaveLine;
       R := Ip.Call(H, [E.Value]);
       SetLength(Result, Length(R) + 1);

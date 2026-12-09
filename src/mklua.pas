@@ -177,6 +177,7 @@ begin
       on E: Exception do begin FResult := rrError; FLastError := 'internal error: ' + E.ClassName + ': ' + E.Message; end;
     end;
   finally
+    FInterp.Unwind(nil, 0, 0, nil);
     SetExceptionMask(Mask);
     CloseAllFiles(FInterp);
   end;

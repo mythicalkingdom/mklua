@@ -143,6 +143,7 @@ begin
       on E: Exception do begin Co.HasError := True; Co.ErrValue := L.NewStr('internal error: ' + E.Message); end;
     end;
   finally
+    L.Unwind(nil, 0, 0, nil);
     SetExceptionMask(Mask);
     Co.Status := csDead;
     Co.Finished := True;
@@ -157,7 +158,7 @@ type
   TSaved = record
     Depth, DepthLimit, CurLine: Integer;
     CallStack: array of TCallInfo;
-    CurChunk: string;
+    CurProto: TFuncProto;
     Cur: TCoroutine;
     Frame: TFrame;
     Roots: TValArr;
@@ -167,7 +168,7 @@ type
 procedure SaveFlow(L: TLuaInterp; out S: TSaved);
 begin
   S.Depth := L.Depth; S.DepthLimit := L.DepthLimit; S.CurLine := L.CurLine;
-  S.CallStack := L.CallStack; S.CurChunk := L.CurChunk;
+  S.CallStack := L.CallStack; S.CurProto := L.CurProto;
   S.Cur := State(L).Current;
   S.Frame := L.CurFrame; S.Roots := L.Roots; S.Top := L.RootTop;
   { publish it where the collector looks for the flows that are not running }
@@ -184,7 +185,7 @@ end;
 procedure RestoreFlow(L: TLuaInterp; const S: TSaved);
 begin
   L.Depth := S.Depth; L.DepthLimit := S.DepthLimit; L.CurLine := S.CurLine;
-  L.CallStack := S.CallStack; L.CurChunk := S.CurChunk;
+  L.CallStack := S.CallStack; L.CurProto := S.CurProto;
   State(L).Current := S.Cur;
   L.CurFrame := S.Frame; L.Roots := S.Roots; L.RootTop := S.Top;
   if S.Cur <> nil then S.Cur.HasSaved := False
@@ -262,8 +263,8 @@ begin
   Co.Status := csSuspended;
   Co.YieldEv.SetEvent;
   Co.ResumeEv.WaitFor(INFINITE);
-  if Co.Killing then raise ECoKill.Create('coroutine closed');
   RestoreFlow(L, Sv);
+  if Co.Killing then raise ECoKill.Create('coroutine closed');      // unwinds on its own frames; the killer restores its flow afterwards
   St.Current := Co;
   Result := Co.Transfer;
   Co.Transfer := nil;
