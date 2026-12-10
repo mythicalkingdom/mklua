@@ -2,8 +2,8 @@
 # MKLua build.  Requires Free Pascal 3.2.x (fpc).  Linux first, Windows kept compatible (all file and platform
 # access goes through MKFile / MKPlat).
 FPC     ?= fpc
-# the base units (MKFile, MKPlat, MKString ...): the project mkrtl, a sibling or the submodule of mk-fpc
-MKRTL   ?= $(firstword $(wildcard $(CURDIR)/../mkrtl $(CURDIR)/../mk-fpc/mkrtl))
+# the base units (MKFile, MKPlat, MKString ...): the project mkrtl: a sibling checkout, the git submodule here (git submodule update --init), or the one of mk-fpc
+MKRTL   ?= $(firstword $(wildcard $(CURDIR)/../mkrtl $(CURDIR)/mkrtl $(CURDIR)/../mk-fpc/mkrtl))
 HOSTREG ?= $(CURDIR)/../mkhostreg-fpc/src
 # Range checks (-Cr) are ON: the interpreter runs hostile or buggy scripts, and a bad index should be an error, not a corrupted heap.  Stack checks (-Ct) too, but only in the build
 # without threads (NTCHECKS): in the threaded build the script runs on a thread whose stack FPC's check does not know (a false EStackOverflow).  Checks cost about 2x on

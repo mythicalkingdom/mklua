@@ -71,6 +71,11 @@ Build needs `../mkhostreg-fpc/src` (override with `HOSTREG=`).
 
 `fib(30)` takes about 0.4 s (real Lua: 0.1 s); typical loops and calls run 3 to 10 times slower than real Lua.
 
+## Building
+
+Besides Free Pascal, mklua needs two sibling projects: the base units [mkrtl](https://github.com/mythicalkingdom/mkrtl) (a git submodule here: `git clone --recurse-submodules`, or `git submodule update --init`; a sibling
+`../mkrtl` is used first, `MKRTL=dir` overrides) and `../mkhostreg-fpc/src` (`HOSTREG=dir`).  `make checkdeps` says what is missing.
+
 ## Tests
 
 `make test` runs `bin/runtests tests/cases` (every case is a script with its expected output) and `bin/test_api` (limits, break,
