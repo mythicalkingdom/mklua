@@ -5,7 +5,7 @@
 MKLua is a Lua 5.4 interpreter in Free Pascal (fpc 3.2.2, `{$mode objfpc}{$H+}`), built to be embedded the same way as
 `../mkpascal-fpc`: the host gives a session a terminal (`TMKTerm`) and a file harness (`TMKFiles`); nothing else of the
 outside world is reachable from a script. Linux first; Windows must stay possible, so every file and platform call goes
-through `MKFile` / `MKPlat` (copies of `../mk-fpc/src`; refresh them from there, do not edit them here).
+through `MKFile` / `MKPlat` (from the project `mkrtl`: `../mkrtl` or `../mk-fpc/mkrtl`, or `MKRTL=`; there are no copies here).
 Build `make`, test `make test` (`bin/runtests tests/cases`, `bin/test_api`). Run a script: `bin/mkluarun script.lua`.
 
 ```pascal
@@ -119,7 +119,7 @@ raise "coroutines are not available in this build" (`isyieldable` is false). Pro
 
 ## Copies and the BBS helper
 
-- `src/MKFile*.pas MKPlat.pas MKString.pas MKB.Def` are copies of `../mk-fpc/src`: `make checkcopies` (run by `make test`) warns when they differ, `make refresh` recopies. Inside mk-fpc's build put `mk-fpc/src` first on the unit path so one set of units is used (checked: mklua compiles that way).
+- The base units (`MKFile`, `MKFileWin`, `MKPlat`, `MKString`, `MKB.Def`) come from the project `mkrtl` (https://github.com/mythicalkingdom/mkrtl; sibling `../mkrtl`, or the submodule of mk-fpc, or `MKRTL=`): `make checkdeps` (run by `make test`) says when it or HostReg is missing. Edit them in mkrtl, never here. Inside mk-fpc's build the same units are used, so there is one set.
 - `ext/mkbbs.lua` (`require "mkbbs"`, next to the script) is the Lua counterpart of `mk-fpc/ext/mkbbs.pas`: `query field line meta value records text each argc arg log quote` over `host.call`; a failed command is a Lua error. `ext/who.lua` is the example. Tested in `tests/test_api.pas` with a `THostRegistry` provider.
 
 ## Terminal library (lua_term)
